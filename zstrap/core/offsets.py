@@ -210,7 +210,8 @@ def get_offsets(force_refresh=False, allow_network=False):
         return cached if (cached is not None and cached.valid()) else None
 
 _SYNC_LOCK = threading.Lock()
-_SYNC_TRIED = {"build": "", "at": 0.0}
+_DUMP_LOCK = threading.Lock()
+_SYNC_STATE = {"build": "", "at": 0.0, "ok": False}
 
 
 def publish_offsets(st):
@@ -218,10 +219,11 @@ def publish_offsets(st):
         return
     with _OFFSETS_LOCK:
         _OFFSETS_MEM["store"] = st
-    _SYNC_TRIED["build"], _SYNC_TRIED["at"] = st.build or "", time.time()
+    with _SYNC_LOCK:
+        _SYNC_STATE.update({"build": st.build or "", "at": time.time(), "ok": True})
 
 
-def sync_offsets(pid=None, progress=None, min_interval=45.0):
+def sync_offsets(pid=None, progress=None, min_interval=45.0, retry_interval=3.0):
     st = get_offsets(allow_network=False)
     if not pid:
         return st
@@ -234,23 +236,37 @@ def sync_offsets(pid=None, progress=None, min_interval=45.0):
         return st
     if st is not None and st.valid() and st.build == build:
         return st
-    now = time.time()
     with _SYNC_LOCK:
-        if _SYNC_TRIED["build"] == build and now - _SYNC_TRIED["at"] < min_interval:
-            return st
-        _SYNC_TRIED["build"], _SYNC_TRIED["at"] = build, now
-    fresh = None
+        gap = time.time() - _SYNC_STATE["at"]
+        if _SYNC_STATE["build"] == build:
+            if _SYNC_STATE["ok"] and gap < min_interval:
+                return st
+            if not _SYNC_STATE["ok"] and gap < retry_interval:
+                return st
+    if not _DUMP_LOCK.acquire(timeout=25.0):
+        return get_offsets(allow_network=False) or st
     try:
-        from .dumper import dump_offsets
-        from .flags import load_prefix_map
-        fresh = dump_offsets(pid, old_store=st, progress=progress,
-                             prefix_map=load_prefix_map(allow_network=False))
-    except Exception as e:
-        log("offsets sync failed: %s" % e)
-    if fresh is not None and fresh.valid() and fresh.build == build:
-        publish_offsets(fresh)
-        return fresh
-    return st
+        cur = get_offsets(allow_network=False)
+        if cur is not None and cur.valid() and cur.build == build:
+            return cur
+        with _SYNC_LOCK:
+            _SYNC_STATE.update({"build": build, "at": time.time(), "ok": False})
+        fresh = None
+        try:
+            from .dumper import dump_offsets
+            from .flags import load_prefix_map
+            fresh = dump_offsets(pid, old_store=cur or st, progress=progress,
+                                 prefix_map=load_prefix_map(allow_network=False))
+        except Exception as e:
+            log("offsets sync failed: %s" % e)
+        if fresh is not None and fresh.valid() and fresh.build == build:
+            publish_offsets(fresh)
+            return fresh
+        with _SYNC_LOCK:
+            _SYNC_STATE.update({"build": build, "at": time.time(), "ok": False})
+        return get_offsets(allow_network=False) or st
+    finally:
+        _DUMP_LOCK.release()
 
 
 def get_zstrap_build(force_refresh=False):

@@ -17,6 +17,8 @@ from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, 
 from ..core.memory import (
     _IS_WIN,
     _u32,
+    find_roblox_pids,
+    roblox_window_rect,
 )
 
 from ..core.config import (
@@ -28,6 +30,48 @@ from .theme import (
 )
 
 
+class OverlayMini(QWidget):
+
+    def __init__(self, spoof=False):
+        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool |
+                         Qt.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WA_ShowWithoutActivating, True)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self._spoof = bool(spoof)
+        text = "Overlay has minimized, Press Rctrl + shift."
+        fm = QFontMetrics(QFont("Segoe UI", 9))
+        self.setFixedSize(max(240, fm.horizontalAdvance(text) + 44), 32)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.lbl = QLabel(text)
+        self.lbl.setAlignment(Qt.AlignCenter)
+        self.lbl.setStyleSheet("color:#f2f3f5;font-size:12px;font-weight:600;background:transparent;")
+        lay.addWidget(self.lbl)
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        r = QRectF(0.5, 0.5, self.width() - 1, self.height() - 1)
+        p.setPen(QPen(QColor(229, 72, 77, 150), 1))
+        p.setBrush(QColor(10, 10, 12, 228))
+        p.drawRoundedRect(r, 16, 16)
+        p.end()
+
+    def set_spoof(self, on):
+        self._spoof = bool(on)
+        if not (_IS_WIN and _u32):
+            return
+        try:
+            _u32.SetWindowDisplayAffinity.argtypes = [wintypes.HWND, wintypes.DWORD]
+            _u32.SetWindowDisplayAffinity.restype = wintypes.BOOL
+            ok = _u32.SetWindowDisplayAffinity(int(self.winId()), 0x00000011 if on else 0x00000000)
+            if not ok and on:
+                _u32.SetWindowDisplayAffinity(int(self.winId()), 0x00000001)
+        except Exception:
+            pass
+
+
 class RobloxOverlay(QWidget):
 
     def __init__(self, on_uninject, on_reinject, on_open, on_hide, on_spoof=None, spoof=False,
@@ -36,9 +80,14 @@ class RobloxOverlay(QWidget):
                          Qt.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
-        self.setFixedSize(424, 72)
+        self.setFixedSize(452, 72)
         self._drag = None
         self._pinned = False
+        self._minimized = False
+        self._mini = None
+        self._hotkey_down = False
+        self._hotkey_timer = QTimer(self)
+        self._hotkey_timer.timeout.connect(self._hotkey_poll)
         self._on_uninject, self._on_reinject = on_uninject, on_reinject
         self._on_open, self._on_hide, self._on_spoof = on_open, on_hide, on_spoof
         self._on_auto, self._on_repeat = on_auto, on_repeat
@@ -87,6 +136,17 @@ class RobloxOverlay(QWidget):
         self.b_un.clicked.connect(self._uninject)
         lay.addWidget(self.b_un)
 
+        self.b_min = QPushButton("\u2212")
+        self.b_min.setObjectName("ovmin")
+        self.b_min.setFixedSize(24, 30)
+        self.b_min.setCursor(Qt.PointingHandCursor)
+        self.b_min.setToolTip("Minimize overlay  (Right Ctrl + Shift to bring it back)")
+        self.b_min.setStyleSheet(
+            "QPushButton{background:transparent;border:none;color:#8d9097;font-size:16px;font-weight:600;padding:0;}"
+            "QPushButton:hover{background:#1f2126;border-radius:6px;color:#ffffff;}")
+        self.b_min.clicked.connect(self.minimize)
+        lay.addWidget(self.b_min)
+
     def paintEvent(self, _e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
@@ -124,6 +184,7 @@ class RobloxOverlay(QWidget):
         a3.toggled.connect(self._toggle_spoof)
         m.addAction(a3)
         m.addSeparator()
+        m.addAction("Minimize overlay", self.minimize)
         m.addAction("Open Zstrap", self._on_open)
         m.addAction("Hide overlay", self._on_hide)
         m.setMinimumWidth(268)
@@ -153,6 +214,8 @@ class RobloxOverlay(QWidget):
 
     def set_spoof(self, on):
         self._spoof = bool(on)
+        if self._mini is not None:
+            self._mini.set_spoof(self._spoof)
         if not (_IS_WIN and _u32):
             return
         try:
@@ -164,6 +227,77 @@ class RobloxOverlay(QWidget):
                 _u32.SetWindowDisplayAffinity(hwnd, 0x00000001)   # older Windows fallback
         except Exception:
             pass
+
+    def minimize(self):
+        self._minimized = True
+        self._drag = None
+        self.hide()
+        if self._mini is None:
+            self._mini = OverlayMini(spoof=self._spoof)
+        self._mini.set_spoof(self._spoof)
+        self._place_mini()
+        self._mini.show()
+        self._mini.raise_()
+        self._hotkey_down = False
+        self._hotkey_timer.start(80)
+
+    def restore(self):
+        self._minimized = False
+        self._hotkey_timer.stop()
+        if self._mini is not None and self._mini.isVisible():
+            self._mini.hide()
+        self.set_spoof(self._spoof)
+        self.show()
+        self.raise_()
+
+    def hide_mini(self):
+        self._minimized = False
+        self._hotkey_timer.stop()
+        if self._mini is not None and self._mini.isVisible():
+            self._mini.hide()
+
+    def _place_mini(self):
+        if self._mini is None:
+            return
+        try:
+            rc = roblox_window_rect(find_roblox_pids())
+        except Exception:
+            rc = None
+        w, h = self._mini.width(), self._mini.height()
+        if rc:
+            left, top, right, bottom = rc
+            x = (left + right) // 2 - w // 2
+            y = bottom - h - 26
+        else:
+            scr = QApplication.primaryScreen().availableGeometry()
+            x = scr.center().x() - w // 2
+            y = scr.bottom() - h - 24
+        self._mini.move(x, y)
+
+    def _hotkey_poll(self):
+        if not self._minimized:
+            self._hotkey_timer.stop()
+            return
+        try:
+            u = ctypes.windll.user32
+            down = bool(u.GetAsyncKeyState(0xA3) & 0x8000) and bool(u.GetAsyncKeyState(0x10) & 0x8000)
+        except Exception:
+            down = False
+        if down and not self._hotkey_down:
+            self._hotkey_down = True
+            self.restore()
+            return
+        self._hotkey_down = down
+        self._place_mini()
+        if self._mini is not None and not self._mini.isVisible():
+            self._mini.show()
+
+    def closeEvent(self, e):
+        self._hotkey_timer.stop()
+        if self._mini is not None:
+            self._mini.close()
+            self._mini = None
+        super().closeEvent(e)
 
     def _inject(self):
         self.state.setText("Injecting...")

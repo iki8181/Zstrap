@@ -86,8 +86,18 @@ def md5_file(path):
 
 
 def _self_command(*args):
-    if getattr(sys, "frozen", False):
-        return [sys.executable] + list(args)
+    compiled = getattr(sys, "frozen", False) or "__compiled__" in globals()
+    if not compiled:
+        try:
+            import __main__
+            compiled = "__compiled__" in vars(__main__)
+        except Exception:
+            compiled = False
+    if compiled:
+        exe = sys.executable or ""
+        if not exe or not os.path.isfile(exe):
+            exe = sys.argv[0] if sys.argv else ""
+        return [os.path.abspath(exe)] + list(args)
     pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
     exe = pyw if os.path.exists(pyw) else sys.executable
     return [exe, os.path.abspath(sys.argv[0])] + list(args)

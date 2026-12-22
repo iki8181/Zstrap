@@ -275,10 +275,15 @@ class Main(QWidget):
         save_settings(self.s)
 
     def _ov_set_spoof(self, on):
-        self.s["overlay_spoof"] = bool(on)
+        on = bool(on)
+        self.s["overlay_spoof"] = on
         save_settings(self.s)
         if self.overlay is not None:
-            self.overlay.set_spoof(bool(on))
+            self.overlay.set_spoof(on)
+        if hasattr(self, "t_spoof") and self.t_spoof.isChecked() != on:
+            self.t_spoof.blockSignals(True)
+            self.t_spoof.setChecked(on)
+            self.t_spoof.blockSignals(False)
 
     def _ov_uninject(self):
         res = revert_live()
@@ -309,6 +314,7 @@ class Main(QWidget):
         self._ov_visible = False
         if self.overlay is not None:
             self.overlay.hide()
+            self.overlay.hide_mini()
         if hasattr(self, "t_ov"):
             self.t_ov.blockSignals(True)
             self.t_ov.setChecked(False)
@@ -319,6 +325,7 @@ class Main(QWidget):
         self._ov_visible = bool(on)
         if not on and self.overlay is not None:
             self.overlay.hide()
+            self.overlay.hide_mini()
         elif on:
             self._overlay_tick()
 
@@ -336,8 +343,10 @@ class Main(QWidget):
         if not pid:
             self._ov_injected_pid = 0
             self._ov_no_auto = 0
-            if ov is not None and ov.isVisible():
-                ov.hide()
+            if ov is not None:
+                if ov.isVisible():
+                    ov.hide()
+                ov.hide_mini()
             if self._launched_hidden and not self.isVisible():
                 QApplication.quit()                  # Roblox closed while Zstrap sat in the tray
             return
@@ -369,6 +378,10 @@ class Main(QWidget):
         else:
             ov.set_state("Roblox detected - not injected", False)
         if not self._ov_visible:
+            if ov._minimized:
+                ov.hide_mini()
+            return
+        if ov._minimized:
             return
         if not ov._pinned:
             rc = roblox_window_rect(find_roblox_pids())

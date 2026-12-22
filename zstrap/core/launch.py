@@ -169,18 +169,21 @@ LAST_LAUNCH_PID = 0
 def _sync_offsets_when_ready(pid):
     try:
         from .memory import running_build_string
-        from .offsets import sync_offsets
+        from .offsets import get_offsets, sync_offsets
         from .system import pid_alive
-        for _ in range(120):
-            if not pid_alive(pid):
-                return
+        time.sleep(4.0)                                  # let the client bring up its flag table
+        deadline = time.time() + 120.0
+        while time.time() < deadline and pid_alive(pid):
             build = running_build_string(pid)
             if build and build != "unknown":
-                st = sync_offsets(pid)
-                log("offsets for %s: %s (%d flags)" % (
-                    build, st.build if st else None, len(st.flags) if st else 0))
-                return
-            time.sleep(1.5)
+                cur = get_offsets(allow_network=False)
+                if cur is not None and cur.valid() and cur.build == build:
+                    return
+                st = sync_offsets(pid, retry_interval=3.0)
+                if st is not None and st.valid() and st.build == build:
+                    log("offsets for %s: %s (%d flags)" % (build, st.build, len(st.flags)))
+                    return
+            time.sleep(2.5)
     except Exception as e:
         log("post-launch offsets sync failed: %s" % e)
 
@@ -274,7 +277,11 @@ def prepare_and_launch(s, ls=None, progress=lambda pct, text: None):
         autoclose = start_integrations(s)
         if logfile and (s.get("enable_activity") or autoclose):
             data = base64.b64encode(json.dumps({"pid": pid, "log": logfile, "autoclose": autoclose}).encode()).decode()
-            subprocess.Popen(_self_command("-watcher", data), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            try:
+                subprocess.Popen(_self_command("-watcher", data),
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except Exception as e:
+                log("activity watcher could not start: %s" % e)
         elif not logfile:
             log("could not find the Roblox log file; activity tracking skipped")
         return ver, nf, nm

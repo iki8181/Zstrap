@@ -309,10 +309,16 @@ def _live_inject_worker(gen, pid, flags, repeat=True):
         if st == "ok":
             break
         if st in ("mismatch", "no_offsets"):
-            # offsets for this build are being dumped in the background; keep trying
+            # offsets for this build are being dumped; keep trying until they land
             _set_live_state(st, res.get("message", st), pid=pid, running=res.get("running", ""),
                             offsets=res.get("offsets", ""))
-            time.sleep(4.0)
+            time.sleep(2.5)
+            try:
+                cur = get_offsets(allow_network=False)
+                if cur is not None and cur.valid():
+                    store = cur
+            except Exception:
+                pass
             continue
         if st in ("unavailable", "skipped"):
             _set_live_state(st, res.get("message", st), pid=pid, running=res.get("running", ""),

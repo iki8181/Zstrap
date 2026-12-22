@@ -2,103 +2,54 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="Images/Zstrap_Wordmark_White.svg">
     <source media="(prefers-color-scheme: light)" srcset="Images/Zstrap_Wordmark_Black.svg">
-    <img alt="Zstrap" src="Images/Zstrap_Wordmark_White.svg" width="460">
+    <img alt="Zstrap" src="Images/Zstrap_Wordmark_White.svg" width="420">
   </picture>
 </div>
 
-<div align="center">
+Zstrap is a Roblox launcher for Windows. It keeps its own copy of the client, launches it with your mods applied, and edits FastFlags directly in the running process. Nothing is written to `ClientAppSettings.json`.
 
-![Version](https://img.shields.io/badge/version-v2.12.0-e11d2e.svg)
-![Platform](https://img.shields.io/badge/platform-Windows%20x64-white.svg)
-![Python](https://img.shields.io/badge/python-3.10%2B-3776AB.svg)
-![License](https://img.shields.io/badge/license-MIT-green.svg)
+![Zstrap settings window](Images/screenshot.png)
 
-</div>
+## Install
 
-<div align="center">
-  <b>Roblox bootstrapper and modified-client launcher with live FastFlag injection, an always-on-top overlay, and a pinned modified client build.</b><br>
-  FastFlags go straight into the running client's memory through its offset table, never through ClientAppSettings.json.
-</div>
+Download `Zstrap.exe` from [Releases](../../releases) and run it. Windows 10 or 11, 64-bit.
 
-<br>
+## From source
 
-<div align="center">
-  <img src="Images/screenshot.png" alt="Zstrap settings window" width="820">
-</div>
+Python 3.10 or newer.
 
----
-
-## Table of Contents
-
-- [Features](#features)
-- [Installation](#installation)
-- [Run from Source](#run-from-source)
-- [How to Use](#how-to-use)
-- [Offsets](#offsets)
-- [Limits](#limits)
-- [License](#license)
-
----
-
-## Features
-
-| | Feature | Description |
-|:---:|:---|:---|
-| ⚡ | **Live FastFlag Injection** | Writes bool, int and float flags directly into the running Roblox process. No ClientAppSettings.json is created or modified. |
-| 🛡️ | **Crash-Safe Writes** | Only committed, already-writable pages inside the Roblox module are touched. `VirtualProtectEx` is never called. Every pass is gated by a build-string match and a layout check. |
-| 🔁 | **Watchdog** | Re-checks the flag table about every 5 seconds with jitter and rewrites only flags the client reverted. Turn repeat off for a single pass. |
-| 🎯 | **Roblox Overlay** | Always-on-top bar over the client: Inject, Uninject, auto-inject on detection, repeat toggle, spoof mode (`WDA_EXCLUDEFROMCAPTURE`) and a draggable, pinned position. |
-| 🧩 | **Modified Client Mode** | Installs and launches the pinned Zstrap build matching the loaded offsets. |
-| 🚀 | **Launcher Flow** | Mirror probing, channel/version installs, protocol handling, content mods (custom font, emoji presets, old character sounds, cursor), game history, activity watcher and optional Discord Rich Presence. |
-| ♻️ | **Uninject** | Stops the watchdog, restores the remembered original values and leaves the client running. No restart needed. |
-| 📦 | **Single Executable** | Pre-compiled Windows build on the Releases page. No Python install required. |
-
----
-
-## Installation
-
-### Windows (Recommended)
-
-1. Open the **[Releases](../../releases)** page of this repository.
-2. Download the latest `Zstrap.exe`.
-3. Run it. No installer and no Python install needed.
-
----
-
-## Run from Source
-
-**Requirements:** Python 3.10+ on Windows 10/11.
-
-```bash
+```
 pip install -r requirements.txt
 python Zstrap.py --menu
 ```
 
-Replace `--menu` with a `roblox-player:` / `roblox:` URI or a `version-xxxxxxxxxxxxxxxx` build to launch directly. Install `pypresence` only if you want Discord Rich Presence.
+`--menu` opens the settings window. You can also pass a `roblox-player:` URI or a `version-xxxxxxxxxxxxxxxx` build to launch it directly. Discord Rich Presence needs `pypresence`; everything else works without it.
 
----
+## What it does
 
-## How to Use
+Zstrap installs Roblox into its own folder instead of using the official installation. When Roblox releases a new version, the launcher downloads it, applies the selected modifications and starts it. Custom fonts, emoji presets, old character sounds and the 2016 cursor are handled here.
 
-| Step | Action | Description |
-|:---:|---|---|
-| 1 | **Install** | Pick Latest, Zstrap Modified or a custom version on the Installation page and press Refresh/Install. |
-| 2 | **Add FastFlags** | Add flags by name, import a JSON preset, or use the built-in list. Edits apply live while Roblox is running. |
-| 3 | **Launch** | Press *Launch Roblox*. The overlay sits on top of the client. |
-| 4 | **Inject / Uninject** | Use the overlay buttons, or let auto-inject handle it when the client is detected. |
-| 5 | **Uninject** | Restores original values without closing Roblox. |
+FastFlags are edited from the FastFlags page and applied live. The injector writes only bool, int and float values, and only into memory pages the client has already committed and marked writable. It checks the running build and the flag table layout before each pass, so a stale offset file is rejected instead of written to. A watchdog re-applies values the client resets, and Uninject restores the originals without closing Roblox.
 
----
+The overlay sits above the game window. It has Inject and Uninject buttons, auto-inject when Roblox is detected, a repeat toggle and a spoof mode that hides it from screen capture. The position can be dragged and pinned.
 
-## Limits
+Game history and Discord Rich Presence read the Roblox log to know which experience is running. Both are optional.
 
-- Live writes cover bool, int and float flags. String flags stay non-live.
-- Injection is skipped when the running build differs from the offsets build or the layout check fails. A stale offsets file fails the check instead of corrupting the client.
-- Spoof mode hides the overlay from screen capture. It does not hide Zstrap or Roblox from anything else.
-- The anti-cheat layer may still flag memory writes regardless of write order, jitter and short-lived handles. No tool can promise undetectability.
+## Offsets
 
----
+Live injection needs the flag table layout for the exact Roblox build. No offsets file is included in this repository.
+
+Open the Dumper tab while Roblox is running and press Dump Offsets. Zstrap scans the client, finds the flag table and writes `Documents\Zstraps\offsets.hpp`. The injector reads that file on startup and after a new launch. If the running build has no matching offsets, it dumps the build automatically and continues injecting without a restart.
+
+`zstrap/Resources/zxo_prefix_map.json` only maps short flag names to their prefixed names. It contains no addresses and no build data.
+
+## Notes
+
+- String flags are not injected live.
+- Injection stops when the build string or layout check does not match. The client keeps running.
+- Spoof mode hides the overlay from screen capture only. It does not hide Zstrap or Roblox.
+- Memory writes can still be detected by anti-cheat. Write order, jitter and short-lived handles reduce the window but do not remove it.
 
 ## License
 
-MIT. See [`LICENSE`](LICENSE).
+MIT. See [LICENSE](LICENSE).

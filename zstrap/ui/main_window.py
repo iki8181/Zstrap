@@ -36,11 +36,13 @@ from ..core.config import (
 from .theme import (
     AnimatedStack,
     GradientBG,
+    NavDelegate,
     QSS,
     TitleBar,
     Toggle,
     WelcomeOverlay,
     app_icon,
+    nav_icon,
 )
 
 from .widgets import (
@@ -59,12 +61,17 @@ from .overlay import (
     RobloxOverlay,
 )
 
+from .dialogs import (
+    LaunchDialog,
+)
+
 from ..core.memory import (
     _IS_WIN,
     _u32,
     find_roblox_pid,
     find_roblox_pids,
     roblox_window_rect,
+    running_build_string,
 )
 
 from ..core.flags import (
@@ -85,11 +92,17 @@ from ..core.offsets import (
 )
 
 from ..core.deploy import (
+    get_client_version,
     init_connectivity,
     install_version,
     installed_versions,
+    is_installed,
     version_dir,
     version_in_use,
+)
+
+from ..core.dumper import (
+    dump_offsets,
 )
 
 from ..core.integrations import (
@@ -105,11 +118,16 @@ from ..core.launch import (
 
 class Main(QWidget):
     build_ready = Signal(str)
+    dumper_progress = Signal(int, str)
+    dumper_done = Signal(object)
 
-    GLYPHS = ("\u2699\ufe0e", "\u2691\ufe0e", "\u25e7", "\u25c8", "\u2630", "\u2193", "\u25f7", "\u24d8")
+    ICONS = ("puzzle", "flag", "palette", "plug", "sliders-horizontal", "zap", "download",
+             "history", "database", "info")
     PAGES = (("Mods", "_page_mods"), ("FastFlags", "_page_flags"), ("Appearance", "_page_graphics"),
              ("Integrations", "_page_integrations"), ("Behaviour", "_page_behaviour"),
-             ("Installation", "_page_install"), ("Game History", "_page_history"), ("About", "_page_about"))
+             ("Installation", "_page_install"), ("Game History", "_page_history"),
+             ("Dumper", "_page_dumper"), ("About", "_page_about"))
+    DISCORD_URL = "https://discord.gg/q2yJPSuqwN" 
 
     def __init__(self):
         super().__init__()
@@ -117,12 +135,15 @@ class Main(QWidget):
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(app_icon())
-        self.resize(1000, 690)
-        self.setMinimumSize(900, 600)
+        self.resize(980, 660)
+        self.setMinimumSize(860, 560)
         self.s = load_settings()
         self.br = Bridge()
         self.br.progress.connect(self._on_progress)
         self.br.finished.connect(self._on_finished)
+        self.dumper_progress.connect(self._on_dump_progress)
+        self.dumper_done.connect(self._on_dump_done)
+        self._dumping = False
         self.busy = False
         self._risen = False
         try:
@@ -155,7 +176,7 @@ class Main(QWidget):
 
         self.setWindowOpacity(0.0)
         self._fade = QPropertyAnimation(self, b"windowOpacity", self)
-        self._fade.setDuration(320)
+        self._fade.setDuration(160)
         self._fade.setEasingCurve(QEasingCurve.OutCubic)
         self._fade.setStartValue(0.0)
         self._fade.setEndValue(1.0)
@@ -175,20 +196,21 @@ class Main(QWidget):
 
         side = QFrame()
         side.setObjectName("sidebar")
-        side.setFixedWidth(212)
+        side.setFixedWidth(196)
         sv = QVBoxLayout(side)
-        sv.setContentsMargins(10, 14, 10, 12)
-        sv.setSpacing(8)
-
-        cap = QLabel("MENU")
-        cap.setObjectName("menucap")
-        sv.addWidget(cap)
+        sv.setContentsMargins(8, 10, 8, 10)
+        sv.setSpacing(6)
 
         self.nav = QListWidget()
         self.nav.setObjectName("nav")
+        self.nav.setItemDelegate(NavDelegate(self.nav))
+        self.nav.setIconSize(QSize(16, 16))
+        self.nav.setUniformItemSizes(True)
         self.stack = AnimatedStack()
-        for glyph, (name, meth) in zip(self.GLYPHS, self.PAGES):
-            self.nav.addItem(QListWidgetItem("%s    %s" % (glyph, name)))
+        for icon_name, (name, meth) in zip(self.ICONS, self.PAGES):
+            it = QListWidgetItem(nav_icon(icon_name), name)
+            it.setSizeHint(QSize(0, 38))
+            self.nav.addItem(it)
             self.stack.addWidget(getattr(self, meth)())
         self.nav.currentRowChanged.connect(self._on_nav)
         self.nav.setCurrentRow(1)
@@ -226,22 +248,9 @@ class Main(QWidget):
 
     def showEvent(self, e):
         super().showEvent(e)
-        if not self._welcomed:
-            self._welcomed = True
-            self.welcome = WelcomeOverlay(self, APP_VER)
-            self.welcome.setGeometry(self.rect())
-            self.welcome.raise_()
         if self._risen:
             return
         self._risen = True
-        end = self.pos()
-        self.move(end.x(), end.y() + 28)              # rise from below, fade in
-        self._rise = QPropertyAnimation(self, b"pos", self)
-        self._rise.setDuration(340)
-        self._rise.setEasingCurve(QEasingCurve.OutCubic)
-        self._rise.setStartValue(self.pos())
-        self._rise.setEndValue(end)
-        self._rise.start()
         self._fade.start()
 
     def resizeEvent(self, e):
@@ -411,6 +420,8 @@ class Main(QWidget):
         self.stack.setCurrentIndex(i)
         if self.PAGES[i][0] == "Game History":
             self._load_history()
+        elif self.PAGES[i][0] == "Dumper":
+            self._refresh_dump_info()
 
     # ---------------- pages
     def _scroll_page(self, header):
@@ -601,7 +612,7 @@ class Main(QWidget):
     def _page_install(self):
         w, lay = self._scroll_page(page_header("Installation", "Zstrap downloads and manages its own copy of Roblox, separate from the official install."))
         self.r_latest = QRadioButton("Always use the latest public version")
-        self.r_zstrap = QRadioButton("Zstrap Modified - our own build, matched to Zstrap offsets")
+        self.r_zstrap = QRadioButton("Zstrap Modified - latest public version, kept updated and modified")
         self.r_custom = QRadioButton("Use a specific version")
         g = QButtonGroup(self)
         for r in (self.r_latest, self.r_zstrap, self.r_custom):
@@ -619,8 +630,8 @@ class Main(QWidget):
         zl.setContentsMargins(0, 0, 0, 0)
         zl.addWidget(self.zs_lbl, 1)
         zl.addWidget(b_ref)
-        lay.addWidget(card("Zstrap Modified build",
-                           "Pinned to the build the offsets were dumped from. Live FastFlag injection only lands on this exact version.",
+        lay.addWidget(card("Roblox build",
+                           "When Roblox ships a new version it is downloaded and modified automatically before launch. FastFlag offsets are dumped from the running client, so live injection follows the update.",
                            zrow))
         lay.addWidget(self.r_latest)
         lay.addWidget(self.r_zstrap)
@@ -679,13 +690,191 @@ class Main(QWidget):
         lay.addLayout(row)
         return w
 
+    def _page_dumper(self):
+        w, lay = self._scroll_page(page_header("Dumper", "Reads the FastFlag table from the running Roblox client and saves offsets for that exact build. Also runs on its own when the client updates."))
+
+        self.d_client = QLabel("No Roblox process detected")
+        self.d_client.setStyleSheet("font-size:15px;font-weight:700;color:#ffffff;")
+        self.d_build = QLabel("")
+        self.d_build.setObjectName("sub")
+        self.d_build.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        b_det = QPushButton("Detect")
+        b_det.clicked.connect(self._refresh_dump_info)
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        col = QVBoxLayout()
+        col.setSpacing(3)
+        col.addWidget(self.d_client)
+        col.addWidget(self.d_build)
+        row.addLayout(col, 1)
+        row.addWidget(b_det)
+        box = QWidget()
+        box.setLayout(row)
+        lay.addWidget(card("Running client", "RobloxPlayerBeta.exe", box))
+
+        self.d_off = QLabel("")
+        self.d_off.setStyleSheet("font-size:15px;font-weight:700;color:#ffffff;")
+        self.d_off_sub = QLabel("")
+        self.d_off_sub.setObjectName("sub")
+        col2 = QVBoxLayout()
+        col2.setSpacing(3)
+        col2.addWidget(self.d_off)
+        col2.addWidget(self.d_off_sub)
+        box2 = QWidget()
+        box2.setLayout(col2)
+        lay.addWidget(card("Offsets on disk", "Live injection uses these. A dump replaces them for the current build.", box2))
+
+        self.d_btn = QPushButton("  Dump Offsets")
+        self.d_btn.setObjectName("primary")
+        self.d_btn.setMinimumHeight(40)
+        self.d_btn.setCursor(Qt.PointingHandCursor)
+        self.d_btn.clicked.connect(self.dump_now)
+        self.d_bar = QProgressBar()
+        self.d_bar.setRange(0, 100)
+        self.d_bar.setValue(0)
+        self.d_bar.setFixedHeight(8)
+        self.d_bar.setTextVisible(False)
+        self.d_bar.setVisible(False)
+        self.d_status = QLabel("Dumps TaskSchedulerTargetFps, MaxClients and every other flag value straight from memory. Takes a few seconds.")
+        self.d_status.setObjectName("sub")
+        self.d_status.setWordWrap(True)
+        act = QVBoxLayout()
+        act.setContentsMargins(0, 0, 0, 0)
+        act.setSpacing(8)
+        act.addWidget(self.d_btn)
+        act.addWidget(self.d_bar)
+        act.addWidget(self.d_status)
+        box3 = QWidget()
+        box3.setLayout(act)
+        lay.addWidget(card("Dump", "Start Roblox, wait until it is on the main menu, then dump.", box3))
+
+        lay.addWidget(card("Where it is saved", "Documents\\Zstraps\\offsets.hpp. Zstrap reads that same file back on load, and when Roblox updates the injector dumps the running build automatically and rewrites it to match."))
+        lay.addStretch(1)
+        self._refresh_dump_info()
+        return w
+
+    def _refresh_dump_info(self):
+        pid = find_roblox_pid()
+        if pid:
+            self.d_client.setText("Roblox is running  (PID %d)" % pid)
+            try:
+                rb = running_build_string(pid)
+            except Exception:
+                rb = "unknown"
+            self.d_build.setText("Installed build: %s" % (rb or "unknown"))
+        else:
+            self.d_client.setText("No Roblox process detected")
+            self.d_build.setText("Start Roblox to dump its flag table.")
+        try:
+            st = get_offsets(allow_network=False)
+        except Exception:
+            st = None
+        if st is not None and st.valid():
+            self.d_off.setText("%s  -  %d flags" % (st.build or "unknown build", len(st.flags)))
+            src = st.source or "local"
+            self.d_off_sub.setText("Source: %s. Structs: ToFlag %s, ToValue %s." % (
+                src, "0x%x" % int(st.structs.get("ToFlag") or 0), "0x%x" % int(st.structs.get("ToValue") or 0)))
+        else:
+            self.d_off.setText("No offsets available")
+            self.d_off_sub.setText("Dump while Roblox is running, or drop offsets.hpp in Documents\\Zstraps.")
+
+    def dump_now(self):
+        if self._dumping:
+            return
+        pid = find_roblox_pid()
+        if not pid:
+            QMessageBox.warning(self, APP_NAME, "Roblox is not running. Start Roblox, wait for the main menu, then dump.")
+            return
+        self._dumping = True
+        self.d_btn.setEnabled(False)
+        self.d_bar.setVisible(True)
+        self.d_bar.setValue(5)
+        self.d_status.setText("Scanning client memory...")
+        self._dump_t0 = time.time()
+
+        def job():
+            out = {"ok": False, "msg": "", "build": "", "count": 0, "secs": 0.0}
+            try:
+                old = get_offsets(allow_network=False)
+                st = dump_offsets(pid, old_store=old,
+                                  progress=lambda pct, msg: self.dumper_progress.emit(int(pct), str(msg)))
+                if st is None:
+                    out["msg"] = "Flag table not found. Make sure Roblox finished loading and try again."
+                else:
+                    out.update(ok=True, build=st.build or "unknown", count=len(st.flags),
+                               secs=round(time.time() - self._dump_t0, 1))
+            except Exception as e:
+                out["msg"] = str(e)
+            self.dumper_done.emit(out)
+
+        threading.Thread(target=job, daemon=True, name="ZstrapDump").start()
+
+    def _on_dump_progress(self, pct, msg):
+        self.d_bar.setValue(max(0, min(100, pct)))
+        self.d_status.setText(msg)
+        self.status.setText(msg)
+
+    def _on_dump_done(self, out):
+        self._dumping = False
+        self.d_btn.setEnabled(True)
+        if out.get("ok"):
+            self.d_bar.setValue(100)
+            self.d_status.setText("Dumped %d flags for %s in %ss. Live injection is ready for this build." % (
+                out.get("count", 0), out.get("build", ""), out.get("secs", 0)))
+            self.status.setText("Offsets updated: %d flags." % out.get("count", 0))
+            self._on_build(out.get("build", ""))
+        else:
+            self.d_bar.setVisible(False)
+            self.d_status.setText(out.get("msg") or "Dump failed.")
+            self.status.setText("Dump failed.")
+        self._refresh_dump_info()
+
+    def _open_discord(self):
+        if os.name == "nt":
+            try:
+                os.startfile(self.DISCORD_URL)
+                return
+            except OSError:
+                pass
+        import webbrowser
+        webbrowser.open(self.DISCORD_URL)
+
     def _page_about(self):
-        w, lay = self._scroll_page(page_header("About", "%s %s - standalone Roblox launcher and live FastFlag injector." % (APP_NAME, APP_VER)))
-        lay.addWidget(card("Data folder", APP_DIR))
-        b = QPushButton("Open")
-        b.clicked.connect(lambda: open_path(APP_DIR))
-        lay.addWidget(card("Open data folder", "Logs: strap.log", b))
-        lay.addWidget(card("Built with", "Python and PySide6. License and credits: see LICENSE in the repository."))
+        w, lay = self._scroll_page(page_header("About", "%s %s" % (APP_NAME, APP_VER)))
+        hold = QWidget()
+        hl = QVBoxLayout(hold)
+        hl.setContentsMargins(0, 40, 0, 0)
+        hl.setSpacing(14)
+        hl.setAlignment(Qt.AlignHCenter)
+        ic = QLabel()
+        pm = nav_icon("discord").pixmap(72, 72)
+        ic.setPixmap(pm)
+        ic.setAlignment(Qt.AlignCenter)
+        hl.addWidget(ic)
+        t = QLabel("Join the Zstrap Discord")
+        t.setAlignment(Qt.AlignCenter)
+        t.setStyleSheet("font-size:24px;font-weight:700;color:#ffffff;")
+        hl.addWidget(t)
+        d = QLabel("Updates, release notes, help and everything else.")
+        d.setAlignment(Qt.AlignCenter)
+        d.setObjectName("sub")
+        hl.addWidget(d)
+        btn = QPushButton("  Join Discord")
+        btn.setObjectName("primary")
+        btn.setIcon(nav_icon("discord"))
+        btn.setIconSize(QSize(18, 18))
+        btn.setMinimumHeight(42)
+        btn.setMinimumWidth(220)
+        btn.setCursor(Qt.PointingHandCursor)
+        btn.clicked.connect(self._open_discord)
+        hl.addSpacing(8)
+        hl.addWidget(btn, 0, Qt.AlignHCenter)
+        link = QLabel(self.DISCORD_URL.strip())
+        link.setAlignment(Qt.AlignCenter)
+        link.setStyleSheet("color:#8f8f9a;font-size:12px;")
+        link.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        hl.addWidget(link)
+        lay.addWidget(hold)
         lay.addStretch(1)
         return w
 
@@ -901,14 +1090,15 @@ class Main(QWidget):
     def refresh_build(self):
         if not hasattr(self, "zs_lbl"):
             return
-        self.zs_lbl.setText("Looking up the Zstrap build...")
+        self.zs_lbl.setText("Checking the latest Roblox release...")
 
         def run():
             try:
-                v = get_zstrap_build(force_refresh=True)
+                v = get_client_version(self.s.get("channel") or DEFAULT_CHANNEL)[0]
+                txt = "%s  -  %s" % (v, "installed, up to date" if is_installed(v) else "update available, installs on launch")
             except Exception as e:
-                v = "lookup failed: %s" % e
-            self.build_ready.emit(v)
+                txt = "lookup failed: %s" % e
+            self.build_ready.emit(txt)
 
         threading.Thread(target=run, daemon=True, name="ZstrapBuild").start()
 
@@ -998,9 +1188,9 @@ class Main(QWidget):
         if not self._collect():
             return
         save_settings(self.s)
-
-        def job():
-            prepare_and_launch(self.s, None, lambda p, t: self.br.progress.emit(p, t))
-            return "Roblox started."
-        if self._worker(job) and self.s["close_on_launch"]:
-            self._pending_hide = True
+        dlg = LaunchDialog(self.s, None)
+        if dlg.exec() == QDialog.Accepted and self.s["close_on_launch"]:
+            self._launched_hidden = True
+            self._ov_visible = True
+            self.hide()
+            self._overlay_tick()

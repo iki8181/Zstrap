@@ -107,6 +107,15 @@ def get_client_version(channel):
     raise last
 
 
+def fetch_deploy_history(limit=40):
+    """Recent Windows client deployments from DeployHistory.txt, newest first."""
+    text = http_get(get_location("/DeployHistory.txt"), 20).decode("utf-8", "replace")
+    rx = re.compile(r"New Client (version-[0-9a-fA-F]+) at ([0-9/]+ [0-9:]+ [AP]M)\.\.\. Done!")
+    rows = [(m.group(1), m.group(2)) for m in rx.finditer(text)]
+    rows.reverse()
+    return rows[:limit]
+
+
 def parse_manifest(text):
     lines = [l.strip() for l in text.splitlines()]
     if not lines or lines[0] != "v0":

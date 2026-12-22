@@ -56,10 +56,36 @@ def _resource_path(name):
     return ""
 
 
+def _documents_dir():
+    """Real Documents folder (handles OneDrive redirection), else ~/Documents."""
+    try:
+        from ctypes import wintypes as _wt
+        _shell = ctypes.windll.shell32
+        _ole = ctypes.windll.ole32
+        _guid = (ctypes.c_ubyte * 16)(
+            0xF3, 0xDD, 0x50, 0x31, 0x1C, 0xE4, 0x4D, 0x3A,
+            0x8F, 0x8C, 0x57, 0x7B, 0x5D, 0x93, 0x8D, 0x3D)
+        _ptr = ctypes.c_wchar_p()
+        hr = _shell.SHGetKnownFolderPath(ctypes.byref(_guid), 0, None, ctypes.byref(_ptr))
+        if hr == 0 and _ptr.value:
+            path = _ptr.value
+            _ole.CoTaskMemFree(_ptr)
+            return path
+    except Exception:
+        pass
+    return os.path.join(os.path.expanduser("~"), "Documents")
+
+
 APP_ICON = _resource_path("zxoos_logo.ico")
 ICON_DIR = os.path.join(APP_DIR, "Icons")
-OFFSETS_FILE = "offsets.hpp"                      # local file only, never downloaded
+OFFSETS_EXPORT_DIR = os.path.join(_documents_dir(), "Zstraps")
+OFFSETS_FILE = os.path.join(OFFSETS_EXPORT_DIR, "offsets.hpp")  # local file only, never downloaded
 OFFSETS_CACHE = os.path.join(APP_DIR, "offsets_cache.json")
+for _d in (OFFSETS_EXPORT_DIR,):
+    try:
+        os.makedirs(_d, exist_ok=True)
+    except OSError:
+        pass
 PREFIX_CACHE = os.path.join(APP_DIR, "prefix_map.json")
 # Fallback pinned build for the Zstrap Modified client when no offsets cache exists yet.
 ZSTRAP_FALLBACK_BUILD = "version-43c2aca1168645f1"

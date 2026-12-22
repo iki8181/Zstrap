@@ -155,8 +155,8 @@ def resolve_target(s, ls):
             channel = m.group(1).lower()
     if ls is not None and ls.version:
         return ls.version, channel
-    if s.get("version_mode") == "zstrap":
-        return get_zstrap_build(), channel
+    # "zstrap" mode tracks the public release: a new Roblox version is fetched and
+    # modified on launch, and offsets are dumped from the client once it is running.
     if s.get("version_mode") == "custom" and VER_RE.match(str(s.get("custom_version", "")).strip()):
         return s["custom_version"].strip(), channel
     try:
@@ -167,6 +167,26 @@ def resolve_target(s, ls):
 
 
 LAST_LAUNCH_PID = 0
+
+
+def _sync_offsets_when_ready(pid):
+    """Dump offsets for the build that just started, once its build string is readable."""
+    try:
+        from .memory import running_build_string
+        from .offsets import sync_offsets
+        from .system import pid_alive
+        for _ in range(120):
+            if not pid_alive(pid):
+                return
+            build = running_build_string(pid)
+            if build and build != "unknown":
+                st = sync_offsets(pid)
+                log("offsets for %s: %s (%d flags)" % (
+                    build, st.build if st else None, len(st.flags) if st else 0))
+                return
+            time.sleep(1.5)
+    except Exception as e:
+        log("post-launch offsets sync failed: %s" % e)
 
 
 def prepare_and_launch(s, ls=None, progress=lambda pct, text: None):
@@ -252,6 +272,8 @@ def prepare_and_launch(s, ls=None, progress=lambda pct, text: None):
         if managed_flags:
             nf = len(managed_flags)
             start_live_injector(pid, managed_flags, repeat=s.get("overlay_repeat_inject", True))
+        threading.Thread(target=_sync_offsets_when_ready, args=(pid,), daemon=True,
+                         name="ZstrapOffsets").start()
         logfile = wait_new_log(before)
         mutex.release()
         autoclose = start_integrations(s)

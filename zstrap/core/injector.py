@@ -23,6 +23,7 @@ from .memory import (
 
 from .offsets import (
     get_offsets,
+    sync_offsets,
 )
 
 from .config import (
@@ -148,24 +149,25 @@ def inject_flags_once(pid, flags, store=None, prefix_map=None, fetch_offsets=Tru
     if not pid:
         out.update(status="skipped", message="No Roblox process id.")
         return out
-    try:
-        if store is None:
-            store = get_offsets(allow_network=False)
-    except Exception:
-        store = None
-    if store is None or not store.valid():
-        out.update(status="no_offsets", message="Offsets unavailable - FastFlags stay JSON-only.")
-        return out
-    out["offsets"] = store.build or ""
     running = running_build_string(pid)
     out["running"] = running
     if running == "unknown":
         out.update(status="retry", message="Waiting for the Roblox process to finish starting...")
         return out
+    try:
+        if store is None or not store.valid() or store.build != running:
+            store = sync_offsets(pid) or store
+    except Exception:
+        pass
+    if store is None or not store.valid():
+        out.update(status="no_offsets",
+                   message="No FastFlag offsets for this build yet - FastFlags stay JSON-only.")
+        return out
+    out["offsets"] = store.build or ""
     if not store.build or running != store.build:
         out.update(status="mismatch",
-                   message="Version mismatch: running %s, offsets %s - live injection skipped, JSON only." %
-                           (running, store.build or "unknown"))
+                   message="Offsets are for %s, client is %s - live injection skipped." %
+                           (store.build or "unknown", running))
         return out
     if prefix_map is None:
         prefix_map = load_prefix_map(allow_network=False)
@@ -321,7 +323,13 @@ def _live_inject_worker(gen, pid, flags, repeat=True):
         st = res.get("status")
         if st == "ok":
             break
-        if st in ("mismatch", "no_offsets", "unavailable", "skipped"):
+        if st in ("mismatch", "no_offsets"):
+            # offsets for this build are being dumped in the background; keep trying
+            _set_live_state(st, res.get("message", st), pid=pid, running=res.get("running", ""),
+                            offsets=res.get("offsets", ""))
+            time.sleep(4.0)
+            continue
+        if st in ("unavailable", "skipped"):
             _set_live_state(st, res.get("message", st), pid=pid, running=res.get("running", ""),
                             offsets=res.get("offsets", ""))
             return
@@ -356,10 +364,13 @@ def _live_inject_worker(gen, pid, flags, repeat=True):
                 _set_live_state("active", res2.get("message", ""), pid=pid,
                                 running=res2.get("running", ""), offsets=res2.get("offsets", ""),
                                 written=managed, quiet=not res2.get("failed"))
-        elif st2 not in ("retry",):
+        elif st2 not in ("retry", "mismatch", "no_offsets"):
             _set_live_state(st2, res2.get("message", st2), pid=pid,
                             running=res2.get("running", ""), offsets=res2.get("offsets", ""))
             return
+        elif st2 in ("mismatch", "no_offsets"):
+            _set_live_state(st2, res2.get("message", st2), pid=pid,
+                            running=res2.get("running", ""), offsets=res2.get("offsets", ""))
     if not pid_alive(pid) and current():
         _set_live_state("ended", "Roblox exited - live injection stopped.", pid=pid, quiet=True)
 

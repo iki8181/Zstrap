@@ -13,71 +13,72 @@ from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, 
                                QTableWidgetItem, QHeaderView, QAbstractItemView, QLineEdit, QCheckBox,
                                QComboBox, QSpinBox, QProgressBar, QFileDialog, QMessageBox, QFrame,
                                QRadioButton, QButtonGroup, QDialog, QScrollArea, QSizePolicy, QSizeGrip,
-                               QGraphicsOpacityEffect, QMenu)
+                               QGraphicsOpacityEffect, QMenu, QStyledItemDelegate, QStyle)
 
 from ..core.config import (
     APP_ICON,
     APP_NAME,
     APP_VER,
+    _resource_path,
 )
 
 
-ACCENT = "#e11d2e"
-ACCENT_HI = "#ff3b4d"
+ACCENT = "#e5484d"
+ACCENT_HI = "#ff5c63"
 
 QSS = """
-* { font-family: 'Segoe UI'; font-size: 13px; color: #f4f4f6; }
+* { font-family: 'Segoe UI'; font-size: 13px; color: #e7e8ea; }
 QWidget { background: transparent; }
-QWidget#root, QDialog { background: #050506; }
+QWidget#root, QDialog { background: #0b0c0e; }
 QWidget#pageInner { background: transparent; }
 QScrollArea#pageScroll { background: transparent; border: none; }
 QScrollArea#pageScroll > QWidget { background: transparent; }
 QScrollArea#pageScroll > QWidget > QWidget { background: transparent; }
-QFrame#topbar { background: #070709; border-bottom: 1px solid #17171c; }
-QFrame#bottombar { background: #070709; border-top: 1px solid #17171c; }
-QFrame#sidebar { background: #060608; border-right: 1px solid #141418; }
-QLabel#menucap { color: #55555e; font-size: 10px; font-weight: 700; letter-spacing: 2px; padding-left: 12px; }
+QFrame#topbar { background: #0e0f11; border-bottom: 1px solid #1b1d21; }
+QFrame#bottombar { background: #0e0f11; border-top: 1px solid #1b1d21; }
+QFrame#sidebar { background: #0d0e10; border-right: 1px solid #1b1d21; }
+QLabel#menucap { color: #6b6e76; font-size: 10px; font-weight: 600; letter-spacing: 1.4px; padding-left: 10px; }
 QListWidget#nav { background: transparent; border: none; outline: 0; padding: 0; }
-QListWidget#nav::item { padding: 10px 12px; border-radius: 9px; margin: 2px 0; color: #8f8f9a; border-left: 2px solid transparent; }
-QListWidget#nav::item:selected { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #3b0c12, stop:1 #170609); color: #ffffff; border-left: 2px solid #e11d2e; }
-QListWidget#nav::item:hover:!selected { background: #101014; color: #e9e9ee; }
-QLabel#h1 { font-size: 26px; font-weight: 600; letter-spacing: 0.2px; }
-QLabel#sub { color: #9a9aa5; font-size: 13px; }
-QLabel#brand { font-size: 15px; font-weight: 700; letter-spacing: 1.6px; }
-QLabel#ver { color: #5c5c66; font-size: 11px; letter-spacing: 1px; }
-QLabel#chip { color: #ff6b78; font-size: 11px; letter-spacing: 1px; }
-QFrame#card { background: #060608; border: 1px solid #1c1c22; border-radius: 12px; }
-QFrame#card:hover { background: #08080b; border: 1px solid #2c2c36; }
-QLabel#cardt { font-weight: 600; font-size: 13px; color: #ffffff; }
-QLabel#cardd { color: #8c8c97; font-size: 12px; }
-QPushButton { background: #121216; border: 1px solid #26262e; border-radius: 8px; padding: 8px 18px; color: #e9e9ee; }
-QPushButton:hover { background: #191920; border: 1px solid #383842; }
-QPushButton:pressed { background: #0d0d11; }
-QPushButton#primary { background: #c9182a; border: 1px solid #e11d2e; color: #ffffff; font-weight: 600; }
-QPushButton#primary:hover { background: #e11d2e; border: 1px solid #ff3b4d; }
-QPushButton#primary:pressed { background: #a51422; }
-QPushButton#danger { background: #190a0d; border: 1px solid #4a141c; color: #ff9aa4; }
-QPushButton#danger:hover { background: #230d11; border: 1px solid #6b1a25; }
-QPushButton#ovgear { background: #141417; border: 1px solid #2a2a31; border-radius: 9px; padding: 0; }
-QPushButton#ovgear:hover { background: #1f1f24; border: 1px solid #e11d2e; }
-QLineEdit, QSpinBox, QComboBox { background: #08080a; border: 1px solid #24242c; border-radius: 7px; padding: 7px 10px; }
-QLineEdit:focus, QSpinBox:focus, QComboBox:focus { border: 1px solid #e11d2e; }
-QComboBox QAbstractItemView { background: #121215; selection-background-color: #2a0d12; border: 1px solid #2a2a31; }
-QTableWidget { background: #060608; alternate-background-color: #08080b; border: 1px solid #1c1c22; border-radius: 10px; gridline-color: #16161b; selection-background-color: #2a0d12; }
-QTableWidget::item { padding: 6px; }
-QHeaderView::section { background: #0a0a0d; border: none; border-bottom: 1px solid #1c1c22; padding: 8px; color: #7c7c87; font-weight: 600; }
-QCheckBox::indicator { width: 46px; height: 26px; }
-QRadioButton { padding: 5px 0; }
-QRadioButton::indicator { width: 15px; height: 15px; border-radius: 8px; border: 1px solid #3a3a44; background: #08080a; }
-QRadioButton::indicator:checked { border: 4px solid #e11d2e; background: #08080a; }
-QProgressBar { background: #08080a; border: 1px solid #1c1c22; border-radius: 6px; height: 12px; text-align: center; color: #9a9aa4; }
-QProgressBar::chunk { background: #e11d2e; border-radius: 5px; }
-QScrollBar:vertical { background: transparent; width: 10px; margin: 4px 2px; }
-QScrollBar::handle:vertical { background: #2a2a33; border-radius: 4px; min-height: 28px; }
-QScrollBar::handle:vertical:hover { background: #3c3c48; }
+QListWidget#nav::item { padding: 0; margin: 0; border: none; background: transparent; color: #9a9ca3; }
+QListWidget#nav::item:selected { background: transparent; color: #f2f3f5; }
+QListWidget#nav::item:hover:!selected { background: transparent; color: #d4d6da; }
+QLabel#h1 { font-size: 21px; font-weight: 600; color: #f5f6f7; }
+QLabel#sub { color: #8d9097; font-size: 12px; }
+QLabel#brand { font-size: 13px; font-weight: 600; letter-spacing: 0.2px; }
+QLabel#ver { color: #6b6e76; font-size: 11px; }
+QLabel#chip { color: #e5484d; font-size: 11px; }
+QFrame#card { background: #121316; border: 1px solid #212329; border-radius: 8px; }
+QFrame#card:hover { background: #141519; border: 1px solid #2b2e35; }
+QLabel#cardt { font-weight: 600; font-size: 13px; color: #f0f1f3; }
+QLabel#cardd { color: #8d9097; font-size: 12px; }
+QPushButton { background: #17181c; border: 1px solid #2a2d34; border-radius: 6px; padding: 6px 14px; color: #e7e8ea; }
+QPushButton:hover { background: #1d1f24; border: 1px solid #383c44; }
+QPushButton:pressed { background: #121316; }
+QPushButton#primary { background: #cf2f3a; border: 1px solid #e5484d; color: #ffffff; font-weight: 600; }
+QPushButton#primary:hover { background: #e5484d; border: 1px solid #ff5c63; }
+QPushButton#primary:pressed { background: #b02630; }
+QPushButton#danger { background: #1a1113; border: 1px solid #4a2025; color: #ef8f95; }
+QPushButton#danger:hover { background: #241417; border: 1px solid #6b2a31; }
+QPushButton#ovgear { background: #17181c; border: 1px solid #2a2d34; border-radius: 6px; padding: 0; }
+QPushButton#ovgear:hover { background: #1f2126; border: 1px solid #e5484d; }
+QLineEdit, QSpinBox, QComboBox { background: #0f1013; border: 1px solid #262930; border-radius: 6px; padding: 6px 9px; }
+QLineEdit:focus, QSpinBox:focus, QComboBox:focus { border: 1px solid #e5484d; }
+QComboBox QAbstractItemView { background: #15161a; selection-background-color: #241417; border: 1px solid #2a2d34; }
+QTableWidget { background: #0f1013; alternate-background-color: #111216; border: 1px solid #212329; border-radius: 8px; gridline-color: #1b1d22; selection-background-color: #241417; }
+QTableWidget::item { padding: 5px; }
+QHeaderView::section { background: #121316; border: none; border-bottom: 1px solid #212329; padding: 7px; color: #82858c; font-weight: 600; }
+QCheckBox::indicator { width: 40px; height: 22px; }
+QRadioButton { padding: 4px 0; }
+QRadioButton::indicator { width: 14px; height: 14px; border-radius: 7px; border: 1px solid #3a3d45; background: #0f1013; }
+QRadioButton::indicator:checked { border: 4px solid #e5484d; background: #0f1013; }
+QProgressBar { background: #0f1013; border: 1px solid #212329; border-radius: 5px; height: 10px; text-align: center; color: #8d9097; }
+QProgressBar::chunk { background: #e5484d; border-radius: 4px; }
+QScrollBar:vertical { background: transparent; width: 10px; margin: 3px 2px; }
+QScrollBar::handle:vertical { background: #2a2d34; border-radius: 4px; min-height: 26px; }
+QScrollBar::handle:vertical:hover { background: #3a3d45; }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
-QToolTip { background: #141417; color: #f2f2f4; border: 1px solid #2a2a31; }
+QToolTip { background: #17181c; color: #e7e8ea; border: 1px solid #2a2d34; }
 """
 
 
@@ -103,26 +104,66 @@ def app_icon():
     return QIcon(pm)
 
 
+def nav_icon(name):
+    """Bundled white line icon for the sidebar, or an empty icon."""
+    p = _resource_path(os.path.join("icons", name + ".png"))
+    return QIcon(p) if p else QIcon()
+
+
+class NavDelegate(QStyledItemDelegate):
+    """Sidebar row: icon, label, quiet selected state."""
+
+    def paint(self, p, opt, idx):
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing, True)
+        r = opt.rect
+        selected = bool(opt.state & QStyle.State_Selected)
+        hover = bool(opt.state & QStyle.State_MouseOver) and not selected
+        if selected:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor("#1b1d22"))
+            p.drawRoundedRect(r.adjusted(0, 2, 0, -2), 6, 6)
+            p.setBrush(QColor("#e5484d"))
+            p.drawRoundedRect(QRectF(r.left() + 1, r.top() + 9, 2, r.height() - 18), 1, 1)
+        elif hover:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor("#141519"))
+            p.drawRoundedRect(r.adjusted(0, 2, 0, -2), 6, 6)
+
+        ic = idx.data(Qt.DecorationRole)
+        if isinstance(ic, QIcon) and not ic.isNull():
+            pm = ic.pixmap(16, 16)
+            x = r.left() + 12
+            y = r.center().y() - 8
+            if not selected:
+                faded = QPixmap(pm.size())
+                faded.fill(Qt.transparent)
+                tp = QPainter(faded)
+                tp.setOpacity(0.6)
+                tp.drawPixmap(0, 0, pm)
+                tp.end()
+                pm = faded
+            p.drawPixmap(x, y, pm)
+
+        p.setPen(QColor("#f2f3f5") if selected else QColor("#9a9ca3"))
+        f = QFont(p.font())
+        f.setPointSizeF(9.6)
+        f.setBold(False)
+        p.setFont(f)
+        p.drawText(r.adjusted(38, 0, -10, 0), Qt.AlignVCenter | Qt.AlignLeft, idx.data(Qt.DisplayRole) or "")
+        p.restore()
+
+
 class GradientBG(QWidget):
-    """Full red field, black at the bottom, fading up. Flat, modern, no texture."""
+    """Flat dark backdrop. Colour stays out of the way of the content."""
 
     def paintEvent(self, _e):
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing, True)
         w, h = self.width(), max(1, self.height())
-        g = QLinearGradient(0, h, 0, 0)
-        g.setColorAt(0.00, QColor("#000000"))
-        g.setColorAt(0.18, QColor("#120205"))
-        g.setColorAt(0.42, QColor("#3a070e"))
-        g.setColorAt(0.68, QColor("#6d0c16"))
-        g.setColorAt(0.88, QColor("#a3131f"))
-        g.setColorAt(1.00, QColor("#d81e2f"))
+        g = QLinearGradient(0, 0, 0, h)
+        g.setColorAt(0.0, QColor("#101114"))
+        g.setColorAt(1.0, QColor("#0b0c0e"))
         p.fillRect(self.rect(), g)
-        r = QRadialGradient(w * 0.5, -h * 0.12, max(w, h) * 0.95)
-        r.setColorAt(0.0, QColor(255, 70, 84, 70))
-        r.setColorAt(0.6, QColor(225, 29, 46, 18))
-        r.setColorAt(1.0, QColor(0, 0, 0, 0))
-        p.fillRect(self.rect(), r)
         p.end()
 
 
@@ -134,7 +175,7 @@ class WinBtn(QPushButton):
         self.kind = kind
         self.setObjectName("close" if kind == "close" else "win")
         self.setText("")
-        self.setFixedSize(36, 28)
+        self.setFixedSize(32, 24)
         self.setCursor(Qt.PointingHandCursor)
         self.setToolTip("Close" if kind == "close" else "Minimise")
         self.setStyleSheet("QPushButton{background:transparent;border:none;padding:0;}")
@@ -173,7 +214,7 @@ class Toggle(QCheckBox):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(46, 26)
+        self.setFixedSize(40, 22)
         self.setCursor(Qt.PointingHandCursor)
         self._t = 1.0 if self.isChecked() else 0.0
         self._anim = QVariantAnimation(self)
@@ -218,16 +259,16 @@ class TitleBar(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("topbar")
-        self.setFixedHeight(52)
+        self.setFixedHeight(46)
         self._drag = None
         h = QHBoxLayout(self)
-        h.setContentsMargins(14, 8, 8, 8)
+        h.setContentsMargins(12, 6, 6, 6)
         h.setSpacing(10)
         logo = QLabel()
-        pm = app_icon().pixmap(26, 26)
+        pm = app_icon().pixmap(22, 22)
         if not pm.isNull():
             logo.setPixmap(pm)
-        logo.setFixedSize(26, 26)
+        logo.setFixedSize(22, 22)
         h.addWidget(logo)
         name = QLabel(APP_NAME)
         name.setObjectName("brand")
@@ -239,7 +280,7 @@ class TitleBar(QFrame):
         self.status = QLabel("")
         self.status.setObjectName("chip")
         h.addWidget(self.status)
-        h.addSpacing(6)
+        h.addSpacing(4)
         bm = WinBtn("min")
         bc = WinBtn("close")
         bm.clicked.connect(self.window().showMinimized)
@@ -283,7 +324,7 @@ class AnimatedStack(QStackedWidget):
         self._busy = True
         super().setCurrentIndex(i)
         a = QPropertyAnimation(eff, b"opacity", self)
-        a.setDuration(190)
+        a.setDuration(120)
         a.setStartValue(0.0)
         a.setEndValue(1.0)
         a.setEasingCurve(QEasingCurve.OutCubic)

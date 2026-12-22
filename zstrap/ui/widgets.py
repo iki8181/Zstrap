@@ -25,8 +25,8 @@ def card(title, desc, widget=None):
     f = QFrame()
     f.setObjectName("card")
     lay = QHBoxLayout(f)
-    lay.setContentsMargins(18, 14, 18, 14)
-    lay.setSpacing(14)
+    lay.setContentsMargins(16, 12, 16, 12)
+    lay.setSpacing(12)
     col = QVBoxLayout()
     col.setSpacing(3)
     t = QLabel(title)
@@ -45,18 +45,13 @@ def card(title, desc, widget=None):
 
 def page_header(title, sub):
     box = QVBoxLayout()
-    box.setSpacing(6)
+    box.setSpacing(4)
     h = QLabel(title)
     h.setObjectName("h1")
-    bar = QFrame()
-    bar.setFixedSize(36, 3)
-    bar.setStyleSheet("background:#e11d2e;border:none;border-radius:1px;")
     s = QLabel(sub)
     s.setObjectName("sub")
     s.setWordWrap(True)
     box.addWidget(h)
-    box.addWidget(bar)
-    box.addSpacing(2)
     box.addWidget(s)
     return box
 

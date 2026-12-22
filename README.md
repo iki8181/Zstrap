@@ -1,2 +1,1 @@
-# Zstrap
-Roblox bootstrapper and modified-client launcher. Live FastFlag injection straight into client memory, no ClientAppSettings.json. Always-on-top overlay with spoof mode and a pinned modified client build.
+# Zstrap # is a third-party Roblox bootstrapper and modified-client launcher with a black/red settings UI, its own pinned modified Roblox build mode, and a live FastFlag injector that writes values straight into the running client's flag table.

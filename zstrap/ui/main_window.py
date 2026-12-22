@@ -80,6 +80,7 @@ from ..core.flags import (
 
 from ..core.presets import (
     PRESETS,
+    get_preset,
 )
 
 from ..core.injector import (
@@ -149,11 +150,8 @@ class Main(QWidget):
         self._dumping = False
         self.busy = False
         self._risen = False
-        try:
-            _st = get_offsets(allow_network=False)
-            self.zs_build = get_zstrap_build() if _st is not None else ZSTRAP_FALLBACK_BUILD
-        except Exception:
-            self.zs_build = ZSTRAP_FALLBACK_BUILD
+        self._pages_built = set()
+        self.zs_build = ""
 
         self.bg = GradientBG(self)
         self.bg.lower()
@@ -212,7 +210,7 @@ class Main(QWidget):
             it = QListWidgetItem(nav_icon(icon_name), name)
             it.setSizeHint(QSize(0, 38))
             self.nav.addItem(it)
-            self.stack.addWidget(getattr(self, meth)())
+            self.stack.addWidget(QWidget())
         self.nav.currentRowChanged.connect(self._on_nav)
         self.nav.setCurrentRow(1)
         sv.addWidget(self.nav, 1)
@@ -427,9 +425,29 @@ class Main(QWidget):
         if msg:
             self.live_lbl.setToolTip(msg)
 
+    def _ensure_page(self, i):
+        name, meth = self.PAGES[i]
+        if name in self._pages_built:
+            return
+        self._pages_built.add(name)
+        try:
+            page = getattr(self, meth)()
+        except Exception:
+            log(traceback.format_exc())
+            page = QWidget()
+        old = self.stack.widget(i)
+        self.stack.removeWidget(old)
+        old.deleteLater()
+        self.stack.insertWidget(i, page)
+
+    def _ensure_all_pages(self):
+        for i in range(len(self.PAGES)):
+            self._ensure_page(i)
+
     def _on_nav(self, i):
         if i < 0:
             return
+        self._ensure_page(i)
         self.stack.setCurrentIndex(i)
         if self.PAGES[i][0] == "Game History":
             self._load_history()
@@ -525,55 +543,62 @@ class Main(QWidget):
         return w
 
     def _page_presets(self):
-        w, lay = self._scroll_page(page_header("Presets", "Curated FastFlag packs. Turn a preset on and its flags are merged into live injection and launch. Your own flags on the FastFlags tab override the preset."))
+        w, lay = self._scroll_page(page_header("Presets", "Curated FastFlag packs. Only one preset can run at a time. Turn one on and its flags are merged into live injection and launch. Your own flags on the FastFlags tab override the preset."))
         self.preset_toggles = {}
-        self.preset_tables = []
         for p in PRESETS:
             t = Toggle()
             t.setChecked(self.s.get("preset", "") == p["id"])
             t.toggled.connect(lambda on, pid=p["id"]: self._set_preset(pid, on))
-            pid = p["id"]
-            self.preset_toggles[pid] = t
-            box = QWidget()
-            bl = QVBoxLayout(box)
-            bl.setContentsMargins(0, 6, 0, 0)
-            bl.setSpacing(8)
-            cnt = QLabel("%d flags" % len(p["flags"]))
-            cnt.setObjectName("sub")
-            bl.addWidget(cnt)
-            tbl = QTableWidget(0, 2)
-            tbl.setHorizontalHeaderLabels(["Flag", "Value"])
-            tbl.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-            tbl.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-            tbl.verticalHeader().setVisible(False)
-            tbl.setEditTriggers(QAbstractItemView.NoEditTriggers)
-            tbl.setSelectionBehavior(QAbstractItemView.SelectRows)
-            tbl.setFixedHeight(340)
-            for k, v in p["flags"].items():
-                r = tbl.rowCount()
-                tbl.insertRow(r)
-                a = QTableWidgetItem(k)
-                b = QTableWidgetItem(str(v))
-                a.setFlags(a.flags() & ~Qt.ItemIsEditable)
-                b.setFlags(b.flags() & ~Qt.ItemIsEditable)
-                tbl.setItem(r, 0, a)
-                tbl.setItem(r, 1, b)
-            bl.addWidget(tbl)
-            self.preset_tables.append(tbl)
+            self.preset_toggles[p["id"]] = t
             lay.addWidget(card(p["name"], p["desc"], t))
-            lay.addWidget(box)
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        self.p_view = QComboBox()
+        for p in PRESETS:
+            self.p_view.addItem("%s  (%d flags)" % (p["name"], len(p["flags"])), p["id"])
+        cur = self.s.get("preset", "")
+        ids = [p["id"] for p in PRESETS]
+        if cur in ids:
+            self.p_view.setCurrentIndex(ids.index(cur))
+        self.p_view.currentIndexChanged.connect(self._fill_preset_table)
+        row.addWidget(self.p_view)
         self.p_search = QLineEdit()
         self.p_search.setPlaceholderText("Filter preset flags...")
         self.p_search.textChanged.connect(self._filter_preset)
-        lay.insertWidget(1, self.p_search)
+        row.addWidget(self.p_search, 1)
+        lay.addLayout(row)
+        self.ptbl = QTableWidget(0, 2)
+        self.ptbl.setHorizontalHeaderLabels(["Flag", "Value"])
+        self.ptbl.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.ptbl.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.ptbl.verticalHeader().setVisible(False)
+        self.ptbl.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.ptbl.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.ptbl.setFixedHeight(300)
+        lay.addWidget(self.ptbl)
         lay.addStretch(1)
+        self._fill_preset_table()
         return w
+
+    def _fill_preset_table(self, *_a):
+        p = get_preset(self.p_view.currentData())
+        self.ptbl.setRowCount(0)
+        if not p:
+            return
+        for k, v in p["flags"].items():
+            r = self.ptbl.rowCount()
+            self.ptbl.insertRow(r)
+            a = QTableWidgetItem(k)
+            b = QTableWidgetItem(str(v))
+            a.setFlags(a.flags() & ~Qt.ItemIsEditable)
+            b.setFlags(b.flags() & ~Qt.ItemIsEditable)
+            self.ptbl.setItem(r, 0, a)
+            self.ptbl.setItem(r, 1, b)
 
     def _filter_preset(self, text):
         t = text.lower()
-        for tbl in self.preset_tables:
-            for r in range(tbl.rowCount()):
-                tbl.setRowHidden(r, t not in tbl.item(r, 0).text().lower())
+        for r in range(self.ptbl.rowCount()):
+            self.ptbl.setRowHidden(r, t not in self.ptbl.item(r, 0).text().lower())
 
     def _set_preset(self, pid, on):
         if on:
@@ -583,6 +608,12 @@ class Main(QWidget):
                     t.blockSignals(True)
                     t.setChecked(False)
                     t.blockSignals(False)
+            i = self.p_view.findData(pid)
+            if i >= 0 and i != self.p_view.currentIndex():
+                self.p_view.blockSignals(True)
+                self.p_view.setCurrentIndex(i)
+                self.p_view.blockSignals(False)
+            self._fill_preset_table()
         elif self.s.get("preset") == pid:
             self.s["preset"] = ""
         save_settings(self.s)
@@ -696,7 +727,7 @@ class Main(QWidget):
             g.addButton(r)
         mode = self.s.get("version_mode", "latest")
         (self.r_zstrap if mode == "zstrap" else self.r_custom if mode == "custom" else self.r_latest).setChecked(True)
-        self.zs_lbl = QLabel(self.zs_build)
+        self.zs_lbl = QLabel(self.zs_build or "Press Refresh to check the latest Roblox release.")
         self.zs_lbl.setObjectName("sub")
         self.zs_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
         b_ref = QPushButton("Refresh")
@@ -995,11 +1026,10 @@ class Main(QWidget):
         self.tbl.blockSignals(False)
 
     def _auto_apply(self):
-        if not hasattr(self, "tbl") or not hasattr(self, "t_live"):
-            return
-        self.s["flags"] = self._table_flags()
+        if hasattr(self, "tbl"):
+            self.s["flags"] = self._table_flags()
         save_settings(self.s)
-        if not self.t_flags.isChecked():
+        if hasattr(self, "t_flags") and not self.t_flags.isChecked():
             return
         flags = build_flags(self.s)
         pid = find_roblox_pid()
@@ -1119,6 +1149,7 @@ class Main(QWidget):
             self._load_history()
 
     def _collect(self):
+        self._ensure_all_pages()
         s = self.s
         s["flags"] = self._table_flags()
         idx = self.c_tex.currentIndex()
@@ -1189,14 +1220,17 @@ class Main(QWidget):
             self.status.setText("Saved.")
 
     def _refresh_versions(self):
+        if not hasattr(self, "vlist"):
+            return
         self.vlist.clear()
         for v in installed_versions():
             self.vlist.addItem(v + ("   (current)" if v == self.s.get("installed") else ""))
 
 
     def _on_progress(self, p, t):
-        self.bar.setValue(p)
-        self.inst_lbl.setText(t)
+        if hasattr(self, "bar"):
+            self.bar.setValue(p)
+            self.inst_lbl.setText(t)
         self.status.setText(t)
 
     def _on_finished(self, ok, msg):

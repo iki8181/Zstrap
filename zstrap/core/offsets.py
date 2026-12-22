@@ -57,9 +57,9 @@ def parse_offsets_hpp(body):
         return b""
     stripped = _RX_SIBLING_STRUCT.sub(_sibling, stripped)
     flags = {}
-    for nm_b, hx_b in _RX_UINTPTR.findall(stripped):
+    for mo in _RX_UINTPTR.finditer(stripped):
         try:
-            ident, rva = nm_b.decode("ascii"), int(hx_b, 16)
+            ident, rva = mo.group(1).decode("ascii"), int(mo.group(2), 16)
         except (UnicodeDecodeError, ValueError):
             continue
         if rva < RVA_MIN or rva > RVA_MAX:
@@ -186,7 +186,6 @@ def _load_local_offsets():
                 st = OffsetsStore()
                 st.flags, st.structs, st.build, st.source = flags, structs, build, "local"
                 if st.valid():
-                    st.save()
                     return st
             except OSError:
                 pass

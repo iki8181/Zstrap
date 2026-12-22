@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -130,7 +130,7 @@ class LaunchDialog(QDialog):
         self.br.finished.connect(self._done)
         threading.Thread(target=self._run, daemon=True).start()
 
-    # ---------------- window paint
+
     def paintEvent(self, _e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
@@ -140,7 +140,7 @@ class LaunchDialog(QDialog):
         p.drawRoundedRect(r, 12, 12)
         p.end()
 
-    # ---------------- drag
+
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
             self._drag = e.globalPosition().toPoint() - self.frameGeometry().topLeft()
@@ -155,7 +155,7 @@ class LaunchDialog(QDialog):
     def reject(self):
         return
 
-    # ---------------- work
+
     def _run(self):
         try:
             prepare_and_launch(self.s, self.ls, lambda p, t: self.br.progress.emit(p, t))

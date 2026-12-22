@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -30,7 +30,7 @@ from .deploy import (
 )
 
 
-# ------------------------------------------------------------------ mods
+
 def handle_custom_font(vd, st):
     gen = st.setdefault("font_generated", [])
     if os.path.isfile(CUSTOM_FONT):
@@ -41,7 +41,7 @@ def handle_custom_font(vd, st):
         for fn in os.listdir(src_dir):
             out = os.path.join(FONT_FAMILIES, fn)
             if os.path.exists(out) and fn not in gen:
-                continue                                  # user's own family file, leave it
+                continue
             try:
                 with open(os.path.join(src_dir, fn), "r", encoding="utf-8") as fh:
                     data = json.load(fh)
@@ -99,7 +99,7 @@ def apply_mods(ver, st, manifest=None, progress=lambda pct, text: None):
             if low == "readme.txt" or low.endswith(".lock") or low.endswith(".mesh"):
                 continue
             if low == "clientsettings/clientappsettings.json":
-                continue                                  # flags are managed on the FastFlags tab
+                continue
             mod_files.append(rel)
             dst = os.path.join(vd, rel)
             try:
@@ -111,7 +111,7 @@ def apply_mods(ver, st, manifest=None, progress=lambda pct, text: None):
             except OSError as e:
                 log("mod copy failed %s: %s" % (rel, e))
                 ok = False
-    # files that were mods last time but are gone now -> restore originals
+
     present = set(mod_files)
     by_pkg = {}
     for rel in st.get("mod_manifest", []):

@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -9,7 +9,7 @@ from .flags import (
 )
 
 
-# Win32 memory API for live injection
+
 _IS_WIN = os.name == "nt"
 if _IS_WIN:
     try:
@@ -112,7 +112,7 @@ def running_build_string(pid):
 def _module_info(pid, name="RobloxPlayerBeta.exe"):
     if not (_IS_WIN and _k32):
         return 0, 0
-    snap = _k32.CreateToolhelp32Snapshot(0x18, int(pid))    # SNAPMODULE | SNAPMODULE32
+    snap = _k32.CreateToolhelp32Snapshot(0x18, int(pid))
     if not snap or snap == _INVALID_HANDLE:
         return 0, 0
     try:
@@ -140,7 +140,7 @@ class LiveMemory:
         self.err = 0
         if not (_IS_WIN and _k32 and _ntdll):
             return
-        # 0x38 (VM_OPERATION|VM_READ|VM_WRITE) first; add QUERY_LIMITED / QUERY_INFORMATION fallbacks.
+
         for access in (0x0038, 0x0038 | 0x1000, 0x0438):
             h = _k32.OpenProcess(access, False, self.pid)
             if h:
@@ -185,15 +185,15 @@ class LiveMemory:
             return False, "No process handle"
         size = len(data)
         info = self.mbi(addr)
-        if info is None or info["state"] != 0x1000:        # MEM_COMMIT
+        if info is None or info["state"] != 0x1000:
             return False, "STALE_ADDR"
         if addr < info["base"] or addr + size > info["base"] + info["size"]:
             return False, "CROSS_REGION"
         prot = info["protect"]
         base_prot = prot & 0xFF
-        if base_prot == 0x01 or (prot & 0x100):             # PAGE_NOACCESS / PAGE_GUARD
+        if base_prot == 0x01 or (prot & 0x100):
             return False, "NOACCESS"
-        if base_prot not in (0x04, 0x08):                   # PAGE_READWRITE / PAGE_WRITECOPY only
+        if base_prot not in (0x04, 0x08):
             return False, "JSON_ONLY|read-only section"
         buf = ctypes.create_string_buffer(data, size)
         got = ctypes.c_size_t(0)
@@ -205,7 +205,7 @@ class LiveMemory:
 
 
 
-# ------------------------------------------------------------------ process detection
+
 class _PE32(ctypes.Structure):
     _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
                 ("th32DefaultHeapID", ctypes.c_void_p), ("th32ModuleID", wintypes.DWORD),
@@ -219,7 +219,7 @@ def find_roblox_pids():
         return []
     out = []
     try:
-        snap = _k32.CreateToolhelp32Snapshot(0x2, 0)       # TH32CS_SNAPPROCESS
+        snap = _k32.CreateToolhelp32Snapshot(0x2, 0)
         if not snap or snap == ctypes.c_void_p(-1).value:
             return []
         try:

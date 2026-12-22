@@ -1,11 +1,11 @@
-# -*- coding: utf-8 -*-
+
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
 from ctypes import wintypes
 
 APP_NAME = "Zstrap"
-APP_VER = "2.12.0"
+APP_VER = "2.5"
 LOCALAPPDATA = os.environ.get("LOCALAPPDATA", os.path.expanduser("~"))
 APP_DIR = os.path.join(LOCALAPPDATA, "ZXOStrap")
 VERSIONS_DIR = os.path.join(APP_DIR, "Versions")
@@ -34,7 +34,7 @@ def _resource_path(name):
     except NameError:
         pass
     if here:
-        # core/config.py -> core -> zstrap -> repo/dist root
+
         d = here
         for _ in range(4):
             cands.append(os.path.join(d, name))
@@ -74,7 +74,7 @@ def _documents_dir():
 APP_ICON = _resource_path("zxoos_logo.ico")
 ICON_DIR = os.path.join(APP_DIR, "Icons")
 OFFSETS_EXPORT_DIR = os.path.join(_documents_dir(), "Zstraps")
-OFFSETS_FILE = os.path.join(OFFSETS_EXPORT_DIR, "offsets.hpp")  # local file only, never downloaded
+OFFSETS_FILE = os.path.join(OFFSETS_EXPORT_DIR, "offsets.hpp")
 OFFSETS_CACHE = os.path.join(APP_DIR, "offsets_cache.json")
 for _d in (OFFSETS_EXPORT_DIR,):
     try:
@@ -82,15 +82,15 @@ for _d in (OFFSETS_EXPORT_DIR,):
     except OSError:
         pass
 PREFIX_CACHE = os.path.join(APP_DIR, "prefix_map.json")
-# Fallback pinned build for the Zstrap Modified client when no offsets cache exists yet.
+
 ZSTRAP_FALLBACK_BUILD = "version-43c2aca1168645f1"
 DEFAULT_CHANNEL = "production"
 VER_RE = re.compile(r"^version-[0-9a-f]{16}$")
 CHANNEL_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
-UA = {"User-Agent": "Zstrap/2.12.0"}
-VERSION_STUDIO_HASH = "version-012732894899482c"   # what every healthy mirror returns for /versionStudio
+UA = {"User-Agent": "Zstrap/2.5"}
+VERSION_STUDIO_HASH = "version-012732894899482c"
 
-# CDN mirrors, lower number = higher priority
+
 BASE_URLS = [
     ("https://setup.rbxcdn.com", 0),
     ("https://setup-aws.rbxcdn.com", 2),
@@ -100,7 +100,7 @@ BASE_URLS = [
 ]
 CLIENT_SETTINGS_HOSTS = ("https://clientsettingscdn.roblox.com", "https://clientsettings.roblox.com")
 
-# package name -> folder inside the version directory (same layout the official bootstrapper uses)
+
 PACKAGE_DIRS = {
     "RobloxApp.zip": "", "Libraries.zip": "", "redist.zip": "", "WebView2.zip": "",
     "shaders.zip": "shaders", "ssl.zip": "ssl",
@@ -118,8 +118,8 @@ PACKAGE_DIRS = {
     "extracontent-textures.zip": "ExtraContent/textures",
     "extracontent-places.zip": "ExtraContent/places",
 }
-# WebView2RuntimeInstaller.zip is intentionally not installed (only needed when WebView2 is missing)
-EMOJI_PRESETS = {  # key -> (file name, md5)
+
+EMOJI_PRESETS = {
     "catmoji": ("Catmoji.ttf", "98138f398a8cde897074dd2b8d53eca0"),
     "windows11": ("Win1122H2SegoeUIEmoji.ttf", "d50758427673578ddf6c9edcdbf367f5"),
     "windows10": ("Win10April2018SegoeUIEmoji.ttf", "d8a7eecbebf9dfdf622db8ccda63aff5"),
@@ -130,50 +130,50 @@ EMOJI_PATH = os.path.join(MODS_DIR, "content", "fonts", "TwemojiMozilla.ttf")
 CUSTOM_FONT = os.path.join(MODS_DIR, "content", "fonts", "CustomFont.ttf")
 FONT_FAMILIES = os.path.join(MODS_DIR, "content", "fonts", "families")
 DEFAULTS = {
-    "version_mode": "latest",        # latest | zstrap (our modified build) | custom
+    "version_mode": "latest",
     "custom_version": "",
     "channel": DEFAULT_CHANNEL,
-    "flags": {},                     # user FastFlags: name -> value(str)
-    "texture_quality": "default",    # default | 0..3
-    "fps_limit": 0,                  # 0 = leave Roblox default (kept for old settings / editor)
-    "renderer": "default",           # default | d3d11 | vulkan
-    "msaa": "default",               # default | 1 | 2 | 4
+    "flags": {},
+    "texture_quality": "default",
+    "fps_limit": 0,
+    "renderer": "default",
+    "msaa": "default",
     "disable_dpi_scale": False,
-    "emoji": "default",              # default | catmoji | windows11 | windows10 | windows8
-    "apply_flags": True,             # "Allow Zstrap to manage Fast Flags"
-    "live_inject": True,             # write supported flags directly into Roblox offsets
-    "overlay_spoof": False,          # hide the overlay from screen shares / recordings
-    "overlay_auto_inject": True,     # inject automatically as soon as Roblox is detected
-    "overlay_repeat_inject": True,   # keep re-applying flags the client reverts
+    "emoji": "default",
+    "apply_flags": True,
+    "live_inject": True,
+    "overlay_spoof": False,
+    "overlay_auto_inject": True,
+    "overlay_repeat_inject": True,
     "apply_mods": True,
     "close_on_launch": True,
     "default_launcher": False,
-    "prev_handlers": {},             # protocol -> previous command line
-    "installed": "",                 # last installed version
+    "prev_handlers": {},
+    "installed": "",
     "keep_versions": 1,
-    "enable_activity": True,         # tail Roblox log (needed for RPC + activity)
+    "enable_activity": True,
     "query_server_location": True,
     "dont_exit_to_desktop_app": False,
     "discord_rpc": False,
-    "discord_client_id": "",         # create your own app at discord.com/developers
+    "discord_client_id": "",
     "hide_rpc_buttons": True,
     "show_account_on_profile": False,
-    "integrations": [],              # [{"name","location","args","autoclose"}]
-    # bootstrapper / client behaviour
-    "auto_update": False,            # Automatically update Zstrap
+    "integrations": [],
+
+    "auto_update": False,
     "confirm_launches": False,
     "background_updates": False,
-    "force_reinstall": False,        # one-shot: force fresh Roblox reinstall on next launch
+    "force_reinstall": False,
     "old_avatar_editor": False,
     "old_character_sounds": False,
-    "cursor_type": "default",        # default | 2006 | 2013
-    "theme": "Zstrap Red",           # Zstrap Red | Zstrap Obsidian | Zstrap Light
+    "cursor_type": "default",
+    "theme": "Zstrap Red",
     "locale": "English",
-    "bootstrapper_style": "Fluent",  # Fluent | Classic | Legacy
-    "bootstrapper_icon": "Zstrap",   # Zstrap | Roblox | Roblox Studio | Custom | None
+    "bootstrapper_style": "Fluent",
+    "bootstrapper_icon": "Zstrap",
     "bootstrapper_title": APP_NAME,
     "bootstrapper_icon_custom": "",
-    "custom_themes": [],             # [{"name","top","bottom","accent"}]
+    "custom_themes": [],
     "selected_custom_theme": "",
     "check_for_updates": True,
     "enable_analytics": True,

@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -24,7 +24,7 @@ from .flags import (
 )
 
 
-# offsets.hpp parser (local build file; no remote offset endpoint is contacted)
+
 _RX_UINTPTR = re.compile(rb"(?:inline\s+constexpr\s+)?uintptr_t\s+([A-Za-z_][A-Za-z0-9_]{0,127})\s*=\s*0x([0-9a-fA-F]{1,8})")
 _RX_FLAGLIST_NS = re.compile(rb"namespace\s+FFlagList\s*\{([\s\S]{0,65536}?)\}", re.M)
 _RX_STRUCT_ALIASES = {"FFlagList": "Pointer", "ValueGetSet": "ToFlag", "FlagToValue": "ToValue"}
@@ -47,8 +47,8 @@ def parse_offsets_hpp(body):
             if 1 <= off <= RVA_MAX:
                 structs.setdefault(nm, off)
         stripped = _RX_FLAGLIST_NS.sub(b"", stripped)
-    # Format B: flat FFlagList / ValueGetSet / FlagToValue siblings. Strip only
-    # those three declarations so a nested FFlags block is never swallowed.
+
+
     def _sibling(mo):
         canonical = _RX_STRUCT_ALIASES[mo.group(1).decode("ascii")]
         off = int(mo.group(2), 16)

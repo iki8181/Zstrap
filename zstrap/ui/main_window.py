@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -179,7 +179,7 @@ class Main(QWidget):
         self._fade.setStartValue(0.0)
         self._fade.setEndValue(1.0)
 
-    # ---------------- shell
+
     def _build_shell(self):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(1, 1, 1, 1)
@@ -254,7 +254,7 @@ class Main(QWidget):
         if getattr(self, "welcome", None) is not None and self.welcome.isVisible():
             self.welcome.setGeometry(self.rect())
 
-    # ---------------- overlay over Roblox
+
     def _ensure_overlay(self):
         if self.overlay is not None:
             return self.overlay
@@ -287,7 +287,7 @@ class Main(QWidget):
 
     def _ov_uninject(self):
         res = revert_live()
-        self._ov_no_auto = self._ov_pid          # user asked for it: don't auto re-inject this client
+        self._ov_no_auto = self._ov_pid
         self._ov_injected_pid = 0
         self.br.finished.emit(True, "Uninjected - %d flag(s) restored." % res.get("restored", 0))
 
@@ -348,15 +348,15 @@ class Main(QWidget):
                     ov.hide()
                 ov.hide_mini()
             if self._launched_hidden and not self.isVisible():
-                QApplication.quit()                  # Roblox closed while Zstrap sat in the tray
+                QApplication.quit()
             return
         ov = self._ensure_overlay()
-        self.ov_t.start(random.randint(700, 1300))          # jittered poll, no fixed cadence
+        self.ov_t.start(random.randint(700, 1300))
         if self.s.get("overlay_spoof", False) and not ov._spoof:
             ov.set_spoof(True)
         st = get_live_status()
         stage = st.get("stage", "idle")
-        # auto-inject: first sight of a client with no flags applied yet
+
         if (self.s.get("overlay_auto_inject", True) and pid != self._ov_injected_pid
                 and pid != self._ov_no_auto
                 and not originals_count(pid) and stage in ("idle", "ended", "reverted", "timeout")):
@@ -431,7 +431,7 @@ class Main(QWidget):
         elif self.PAGES[i][0] == "Dumper":
             self._refresh_dump_info()
 
-    # ---------------- pages
+
     def _scroll_page(self, header):
         inner = QWidget()
         inner.setObjectName("pageInner")
@@ -886,7 +886,7 @@ class Main(QWidget):
         lay.addStretch(1)
         return w
 
-    # ---------------- helpers
+
     def _refresh_mods(self):
         n = sum(len(f) for _r, _d, f in os.walk(MODS_DIR))
         self.mods_info.setText("%d file(s) in the Modifications folder." % n)
@@ -1005,7 +1005,7 @@ class Main(QWidget):
             with open(p, "w", encoding="utf-8") as fh:
                 json.dump({k: infer_value(v) for k, v in self._table_flags().items()}, fh, indent=2)
 
-    # integrations
+
     def _load_integrations(self):
         self.itbl.setRowCount(0)
         for it in self.integrations:
@@ -1028,7 +1028,7 @@ class Main(QWidget):
             del self.integrations[r]
         self._load_integrations()
 
-    # history
+
     def _load_history(self):
         h = load_history()
         self.htbl.setRowCount(0)
@@ -1124,7 +1124,7 @@ class Main(QWidget):
         for v in installed_versions():
             self.vlist.addItem(v + ("   (current)" if v == self.s.get("installed") else ""))
 
-    # ---------------- install / launch
+
     def _on_progress(self, p, t):
         self.bar.setValue(p)
         self.inst_lbl.setText(t)
@@ -1138,7 +1138,7 @@ class Main(QWidget):
             self._pending_hide = False
             self._launched_hidden = True
             self._ov_visible = True
-            self.hide()                              # keep the process alive for the overlay
+            self.hide()
             self._overlay_tick()
         if not ok:
             QMessageBox.warning(self, APP_NAME, msg)

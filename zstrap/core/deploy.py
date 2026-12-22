@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -25,7 +25,7 @@ from .system import (
 )
 
 
-# ------------------------------------------------------------------ network / deployment
+
 def http_get(url, timeout=30):
     req = urllib.request.Request(url, headers=UA)
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -129,7 +129,7 @@ def fetch_manifest(ver):
     return parse_manifest(http_get(get_location("/%s-rbxPkgManifest.txt" % ver)).decode("utf-8", "replace"))
 
 
-# ------------------------------------------------------------------ install / packages
+
 def version_dir(ver):
     return os.path.join(VERSIONS_DIR, ver)
 
@@ -233,7 +233,7 @@ def install_version(ver, progress=lambda pct, text: None, manifest=None):
     shutil.rmtree(dest, ignore_errors=True)
     os.replace(tmp, dest)
     st = load_state()
-    st["version"], st["mod_manifest"] = ver, []          # fresh install: nothing modded yet
+    st["version"], st["mod_manifest"] = ver, []
     save_state(st)
     prune_downloads(manifest)
     progress(100, "Installed %s" % ver)

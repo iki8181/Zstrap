@@ -1,9 +1,9 @@
-# -*- coding: utf-8 -*-
+
 import sys
 
 
 def main():
-    # watcher mode runs as a small background process and must not pull in Qt
+
     if len(sys.argv) >= 3 and sys.argv[1].lstrip("-").lower() == "watcher":
         from .core.integrations import run_watcher
         run_watcher(sys.argv[2])

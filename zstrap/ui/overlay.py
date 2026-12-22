@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -224,7 +224,7 @@ class RobloxOverlay(QWidget):
             _u32.SetWindowDisplayAffinity.restype = wintypes.BOOL
             ok = _u32.SetWindowDisplayAffinity(hwnd, 0x00000011 if on else 0x00000000)
             if not ok and on:
-                _u32.SetWindowDisplayAffinity(hwnd, 0x00000001)   # older Windows fallback
+                _u32.SetWindowDisplayAffinity(hwnd, 0x00000001)
         except Exception:
             pass
 
@@ -311,8 +311,8 @@ class RobloxOverlay(QWidget):
         self.state.setText(text)
         self.b_un.setEnabled(active)
 
-    # ---------------- drag: handled from an app-wide filter so clicks on child
-    # widgets (labels, the gear) still move the bar
+
+
     def showEvent(self, e):
         super().showEvent(e)
         QApplication.instance().installEventFilter(self)

@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -174,15 +174,15 @@ def inject_flags_once(pid, flags, store=None, prefix_map=None, fetch_offsets=Tru
         out.update(status="mismatch",
                    message="Offsets layout does not match the running client - live injection skipped, JSON only.")
         return out
-    time.sleep(random.uniform(0.01, 0.12))               # anti-detection: no fixed pass cadence
+    time.sleep(random.uniform(0.01, 0.12))
     written = same = json_only = failed = missing = 0
     notes = []
     items = list((flags or {}).items())
-    random.shuffle(items)                                # anti-detection: no fixed write order
+    random.shuffle(items)
     try:
         for _i, (raw_name, raw_val) in enumerate(items):
             if _i and _i % 16 == 0:
-                time.sleep(0.004 + random.random() * 0.006)   # no burst writes, no fixed cadence
+                time.sleep(0.004 + random.random() * 0.006)
             full = resolve_full_flag(raw_name, store.flags, prefix_map)
             if not full:
                 missing += 1
@@ -196,7 +196,7 @@ def inject_flags_once(pid, flags, store=None, prefix_map=None, fetch_offsets=Tru
                 continue
             ftype = _resolve_flag_type(full, info)
             if ftype not in ("bool", "int", "float"):
-                json_only += 1                           # strings / logs / unknowns never written live
+                json_only += 1
                 continue
             addr = base + int(info["rva"])
             width = 1 if ftype == "bool" else 4
@@ -219,7 +219,7 @@ def inject_flags_once(pid, flags, store=None, prefix_map=None, fetch_offsets=Tru
                 continue
             prev = mem.read(addr, width)
             if prev is not None:
-                _remember_original(pid, addr, prev)      # uninject puts this back
+                _remember_original(pid, addr, prev)
             ok, msg = mem.write(addr, data)
             if not ok:
                 if msg.startswith("JSON_ONLY"):
@@ -228,7 +228,7 @@ def inject_flags_once(pid, flags, store=None, prefix_map=None, fetch_offsets=Tru
                     failed += 1
                     notes.append("%s: %s" % (full, msg))
                 continue
-            # read-back verification - a write that did not stick counts as failed
+
             if not _same_live_value(ftype, _decode_live_value(ftype, mem.read(addr, width)), raw_val):
                 failed += 1
                 notes.append("%s: read-back mismatch" % full)
@@ -296,8 +296,8 @@ def _live_inject_worker(gen, pid, flags, repeat=True):
     store = None
     pm = load_prefix_map(allow_network=False)
     res = None
-    time.sleep(LIVE_STARTUP_DELAY)                       # let the client finish loading its flag system
-    for attempt in range(90):                            # up to ~45 seconds for startup
+    time.sleep(LIVE_STARTUP_DELAY)
+    for attempt in range(90):
         if not pid_alive(pid) or not current():
             if not pid_alive(pid):
                 _set_live_state("ended", "Roblox closed before live injection could start.", pid=pid, quiet=True)
@@ -309,7 +309,7 @@ def _live_inject_worker(gen, pid, flags, repeat=True):
         if st == "ok":
             break
         if st in ("mismatch", "no_offsets"):
-            # offsets for this build are being dumped; keep trying until they land
+
             _set_live_state(st, res.get("message", st), pid=pid, running=res.get("running", ""),
                             offsets=res.get("offsets", ""))
             time.sleep(2.5)
@@ -338,7 +338,7 @@ def _live_inject_worker(gen, pid, flags, repeat=True):
                     written=(res.get("written", 0) or 0) + (res.get("same", 0) or 0))
     if not repeat:
         return
-    # Watchdog: re-check every ~5 s (plus jitter) and only rewrite flags the client reverted.
+
     while current() and pid_alive(pid):
         for _ in range(50):
             if not current() or not pid_alive(pid):
@@ -372,7 +372,7 @@ def stop_live_injector():
         _LIVE_GEN += 1
 
 
-# ---------------------------------------------------------------- uninject
+
 _ORIGINALS = {}
 _ORIG_LOCK = threading.Lock()
 
@@ -389,7 +389,7 @@ def originals_count(pid=None):
 
 def revert_live(pid=None):
     stop_live_injector()
-    time.sleep(0.25)                                     # let any in-flight pass finish
+    time.sleep(0.25)
     with _ORIG_LOCK:
         items = sorted(((k, v) for k, v in _ORIGINALS.items() if pid is None or k[0] == int(pid)),
                        key=lambda kv: kv[0][1])

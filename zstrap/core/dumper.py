@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+
 import bisect
 import ctypes
 import struct
@@ -34,7 +34,7 @@ MAX_ADDR = 0x7FFFFFFFFFFF
 DEFAULT_LAYOUTS = ((0x30, 0x20), (0x28, 0x30), (0x20, 0x30), (0x38, 0x28))
 GETTER_OFFSETS = tuple(range(0x20, 0x100, 8))
 VALUE_OFFSETS = tuple(range(0x00, 0x300, 8))
-# (clean name, type, published default). One match fixes the value pointer.
+
 PROBES = (
     ("BatchThumbnailMinWaitMs", "int", 15),
     ("TaskSchedulerTargetFps", "int", 60),
@@ -44,7 +44,7 @@ PROBES = (
 _MEM_COMMIT = 0x1000
 _PAGE_GUARD = 0x100
 _PAGE_NOACCESS = 0x01
-_WRITE_PROTECT = (0x04, 0x08, 0x40, 0x80)     # RW, WRITECOPY, EXEC_RW, EXEC_WRITECOPY
+_WRITE_PROTECT = (0x04, 0x08, 0x40, 0x80)
 
 
 class _MBI(ctypes.Structure):
@@ -75,7 +75,7 @@ class ReadOnlyClient:
         self.size = 0
         if not (_IS_WIN and _dk32 and _ntdll):
             return
-        for access in (0x0410, 0x0010, 0x0008):        # QUERY_INFORMATION|VM_READ, VM_READ, QUERY
+        for access in (0x0410, 0x0010, 0x0008):
             h = _dk32.OpenProcess(access, False, self.pid)
             if h:
                 self.h = h
@@ -308,7 +308,7 @@ def _scan_order(reader, spans):
     lo, hi = reader.base, reader.base + reader.size
     module = [(s, e) for s, e in spans if s >= lo and e <= hi]
     other = [(s, e) for s, e in spans if not (s >= lo and e <= hi)]
-    other.sort(key=lambda se: se[0] - se[1])            # larger blocks first
+    other.sort(key=lambda se: se[0] - se[1])
     return module + other
 
 
@@ -318,7 +318,7 @@ def _find_map(reader, known, deadline, progress, old_store=None):
         return None
     probe_map = {name: (ftype, value) for name, ftype, value in PROBES}
 
-    # 1) pointer slot remembered from an earlier dump of the same install
+
     if old_store is not None and int(old_store.structs.get("Pointer") or 0) > 0:
         slot = reader.base + int(old_store.structs["Pointer"])
         cand = _q(reader.read(slot, 8), 0)
@@ -329,7 +329,7 @@ def _find_map(reader, known, deadline, progress, old_store=None):
                 if layout:
                     return cand, got[0], got[1], layout, slot - reader.base
 
-    # 2) walk memory for the 1.0f marker
+
     marker = struct.pack("<Q", MAP_MARKER)
     tested = set()
     order = _scan_order(reader, spans)

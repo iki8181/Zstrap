@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -22,7 +22,7 @@ from .system import (
 )
 
 
-# ------------------------------------------------------------------ activity watcher / Discord RPC
+
 def load_history():
     h = _read_json(HISTORY_FILE, [])
     return h if isinstance(h, list) else []
@@ -70,7 +70,7 @@ class ActivityWatcher:
     P_TP_TYPE = re.compile(r'JoinTypeId"%3a(\d+)%2c')
     P_UNIVERSE = re.compile(r"universeid:([0-9]+).*userid:([0-9]+)")
     P_UDMUX = re.compile(r"UDMUX Address = ([0-9\.]+), Port = [0-9]+ \| RCC Server Address = ([0-9\.]+), Port = [0-9]+")
-    PRIVATE_JOIN_TYPES = (4, 6)       # NewGamePrivateGame, SpecificPrivateGame
+    PRIVATE_JOIN_TYPES = (4, 6)
 
     def __init__(self, logfile, pid, on_join=None, on_leave=None):
         self.logfile, self.pid = logfile, pid
@@ -93,7 +93,7 @@ class ActivityWatcher:
         d = self.data
         if msg.startswith(self.E_LEAVING):
             if d["place_id"] and not self.in_game:
-                self.data = self._new()               # cancelled / errored join
+                self.data = self._new()
             return
         if not self.in_game and d["place_id"] == 0:
             if msg.startswith(self.E_JOINING):
@@ -136,7 +136,7 @@ class ActivityWatcher:
                     self._tp_reserved = True
 
     def run(self):
-        for _ in range(60):                           # the log can appear a moment after the process
+        for _ in range(60):
             if os.path.isfile(self.logfile):
                 break
             time.sleep(0.5)
@@ -152,7 +152,7 @@ class ActivityWatcher:
                         except Exception:
                             log(traceback.format_exc())
                         continue
-                    time.sleep(0.2)                   # partial line, wait for the rest
+                    time.sleep(0.2)
                     continue
                 if not pid_alive(self.pid):
                     return

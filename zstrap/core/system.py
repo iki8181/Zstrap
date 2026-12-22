@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -25,7 +25,7 @@ class NamedMutex:
         self.h = k.CreateMutexW(None, 0, self.name)
         if not self.h:
             return True
-        return k.WaitForSingleObject(self.h, timeout_ms) in (0, 0x80)   # WAIT_OBJECT_0 / WAIT_ABANDONED
+        return k.WaitForSingleObject(self.h, timeout_ms) in (0, 0x80)
 
     def release(self):
         if os.name != "nt" or not self.h:
@@ -52,13 +52,13 @@ def pid_alive(pid):
     k.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
     k.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
     k.CloseHandle.argtypes = [ctypes.c_void_p]
-    h = k.OpenProcess(0x1000, 0, pid)    # PROCESS_QUERY_LIMITED_INFORMATION; closed right away (Byfron dislikes long-held handles)
+    h = k.OpenProcess(0x1000, 0, pid)
     if not h:
         return False
     code = ctypes.c_ulong()
     ok = k.GetExitCodeProcess(h, ctypes.byref(code))
     k.CloseHandle(h)
-    return bool(ok) and code.value == 259     # STILL_ACTIVE
+    return bool(ok) and code.value == 259
 
 
 def kill_pid(pid):
@@ -103,7 +103,7 @@ def _self_command(*args):
     return [exe, os.path.abspath(sys.argv[0])] + list(args)
 
 
-# ------------------------------------------------------------------ launch arguments
+
 class LaunchSettings:
     def __init__(self, argv):
         self.flags = {}

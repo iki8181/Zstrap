@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -48,7 +48,7 @@ from .injector import (
 )
 
 
-# ------------------------------------------------------------------ protocol handler
+
 PROTOCOLS = ("roblox", "roblox-player")
 
 
@@ -112,7 +112,7 @@ def set_default_launcher(s, on):
         unregister_protocols(s)
 
 
-# ------------------------------------------------------------------ launch
+
 def wait_new_log(before, timeout=15):
     end = time.time() + timeout
     while time.time() < end:
@@ -153,8 +153,8 @@ def resolve_target(s, ls):
             channel = m.group(1).lower()
     if ls is not None and ls.version:
         return ls.version, channel
-    # "zstrap" mode tracks the public release: a new Roblox version is fetched and
-    # modified on launch, and offsets are dumped from the client once it is running.
+
+
     if s.get("version_mode") == "custom" and VER_RE.match(str(s.get("custom_version", "")).strip()):
         return s["custom_version"].strip(), channel
     try:
@@ -171,7 +171,7 @@ def _sync_offsets_when_ready(pid):
         from .memory import running_build_string
         from .offsets import get_offsets, sync_offsets
         from .system import pid_alive
-        time.sleep(4.0)                                  # let the client bring up its flag table
+        time.sleep(4.0)
         deadline = time.time() + 120.0
         while time.time() < deadline and pid_alive(pid):
             build = running_build_string(pid)
@@ -230,8 +230,8 @@ def prepare_and_launch(s, ls=None, progress=lambda pct, text: None):
         vd = version_dir(ver)
         nf = nm = 0
         managed_flags = build_flags(s) if s.get("apply_flags", True) else {}
-        # FastFlags never go through ClientAppSettings.json - they are injected straight
-        # into the running client's flag table by the live offset injector below.
+
+
         try:
             stale = os.path.join(vd, "ClientSettings", "ClientAppSettings.json")
             if os.path.isfile(stale):
@@ -249,7 +249,7 @@ def prepare_and_launch(s, ls=None, progress=lambda pct, text: None):
                 log("some modifications could not be applied")
         if s.get("default_launcher"):
             try:
-                register_protocols(s)                 # the official bootstrapper may have reset it
+                register_protocols(s)
             except Exception as e:
                 log("protocol registration failed: %s" % e)
         cleanup_old(int(s.get("keep_versions", 1)), ver)
@@ -265,7 +265,7 @@ def prepare_and_launch(s, ls=None, progress=lambda pct, text: None):
         proc = subprocess.Popen([os.path.join(vd, "RobloxPlayerBeta.exe")] + ([uri] if uri else ["--app"]), cwd=vd)
         pid = proc.pid
         LAST_LAUNCH_PID = pid
-        proc = None                                   # don't keep a handle open
+        proc = None
         log("launched %s live_flags=%d mods=%d uri=%s pid=%s" % (ver, len(managed_flags), nm, bool(uri), pid))
         if managed_flags:
             nf = len(managed_flags)

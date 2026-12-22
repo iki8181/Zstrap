@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -35,7 +35,7 @@ def _flag_str(v):
 
 
 def build_flags(s):
-    f = {"FFlagHandleAltEnterFullscreenManually": False}     # forced off by default
+    f = {"FFlagHandleAltEnterFullscreenManually": False}
     tq = s.get("texture_quality", "default")
     if tq != "default":
         f["DFFlagTextureQualityOverrideEnabled"] = True
@@ -60,11 +60,11 @@ def build_flags(s):
     return f
 
 
-# ------------------------------------------------------------------ Zstrap crash-safe live FFlag injection
-# Ported from the Zxo injector, with the risky parts (heap scanning locks, string writes and
-# self-dumping) intentionally removed. Live writes only happen when the running Roblox build
-# matches the offsets build, only on writable committed memory inside the Roblox module, and only
-# for bool/int/float flags (1, 4 and 4 bytes respectively). Everything else stays JSON-only.
+
+
+
+
+
 FLAG_PREFIXES = ("DFString", "SFString", "FString", "DFFlag", "SFFlag", "FFlag", "GFFlag",
                  "DFInt", "SFInt", "FInt", "DFLog", "SFLog", "FLog",
                  "DFFloat", "SFFloat", "FFloat")
@@ -75,9 +75,9 @@ FLAG_PREFIX_TYPE = {"DFString": "string", "SFString": "string", "FString": "stri
                     "DFFloat": "float", "SFFloat": "float", "FFloat": "float"}
 RVA_MIN, RVA_MAX = 0x100000, 0x10000000
 MIN_VALID_FLAGS = 500
-MIN_MODULE_SIZE = 0x00800000     # a half-mapped client is never safe to write into
-LIVE_STARTUP_DELAY = 3.0         # let the client finish its own init before the first write
-LIVE_MAP_MARKER = 0x3F800000     # 1.0f sitting at FFlagList::Pointer on a matching build
+MIN_MODULE_SIZE = 0x00800000
+LIVE_STARTUP_DELAY = 3.0
+LIVE_MAP_MARKER = 0x3F800000
 
 
 def split_flag_prefix(name):

@@ -30,6 +30,42 @@ from .theme import (
 )
 
 
+_WH_KEYBOARD_LL = 13
+_WM_HK_DOWN = (0x0100, 0x0104)
+_WM_HK_UP = (0x0101, 0x0105)
+_VK_RCTRL, _VK_LCTRL, _VK_RSHIFT, _VK_LSHIFT, _VK_RALT, _VK_LALT = 0xA3, 0xA2, 0xA1, 0xA0, 0xA5, 0xA4
+
+
+class _KBDLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [("vkCode", wintypes.DWORD), ("scanCode", wintypes.DWORD), ("flags", wintypes.DWORD),
+                ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+
+def _norm_key(vk, flags):
+    ext = bool(flags & 0x01)
+    if vk == 0xA3 or (vk == 0x11 and ext):
+        return _VK_RCTRL
+    if vk == 0xA2 or vk == 0x11:
+        return _VK_LCTRL
+    if vk == 0xA1:
+        return _VK_RSHIFT
+    if vk == 0xA0 or vk == 0x10:
+        return _VK_LSHIFT
+    if vk == 0xA5 or (vk == 0x12 and ext):
+        return _VK_RALT
+    if vk == 0xA4 or vk == 0x12:
+        return _VK_LALT
+    return None
+
+
+def _combo_down(down):
+    if not down:
+        return False
+    return ((_VK_RCTRL in down and _VK_RSHIFT in down)
+            or (_VK_RALT in down and _VK_RSHIFT in down)
+            or (_VK_RCTRL in down and _VK_RALT in down))
+
+
 class OverlayMini(QWidget):
 
     def __init__(self, spoof=False):
@@ -73,6 +109,7 @@ class OverlayMini(QWidget):
 
 
 class RobloxOverlay(QWidget):
+    hotkey_trigger = Signal()
 
     def __init__(self, on_uninject, on_reinject, on_open, on_hide, on_spoof=None, spoof=False,
                  on_auto=None, on_repeat=None, auto=True, repeat=True):
@@ -89,6 +126,11 @@ class RobloxOverlay(QWidget):
         self._hotkey_n = 0
         self._hotkey_timer = QTimer(self)
         self._hotkey_timer.timeout.connect(self._hotkey_poll)
+        self._hook = None
+        self._hook_proc = None
+        self._hook_down = set()
+        self._hook_fired = False
+        self.hotkey_trigger.connect(self._on_hotkey, Qt.QueuedConnection)
         self._on_uninject, self._on_reinject = on_uninject, on_reinject
         self._on_open, self._on_hide, self._on_spoof = on_open, on_hide, on_spoof
         self._on_auto, self._on_repeat = on_auto, on_repeat
@@ -240,11 +282,15 @@ class RobloxOverlay(QWidget):
         self._mini.show()
         self._mini.raise_()
         self._hotkey_down = False
+        self._hook_down.clear()
+        self._hook_fired = False
+        self._install_hook()
         self._hotkey_timer.start(80)
 
     def restore(self):
         self._minimized = False
         self._hotkey_timer.stop()
+        self._remove_hook()
         if self._mini is not None and self._mini.isVisible():
             self._mini.hide()
         self.set_spoof(self._spoof)
@@ -254,8 +300,68 @@ class RobloxOverlay(QWidget):
     def hide_mini(self):
         self._minimized = False
         self._hotkey_timer.stop()
+        self._remove_hook()
         if self._mini is not None and self._mini.isVisible():
             self._mini.hide()
+
+    def _on_hotkey(self):
+        if self._minimized:
+            self.restore()
+
+    def _install_hook(self):
+        if self._hook or not _IS_WIN:
+            return
+        try:
+            u = ctypes.WinDLL("user32", use_last_error=True)
+            k = ctypes.WinDLL("kernel32", use_last_error=True)
+            k.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+            k.GetModuleHandleW.restype = ctypes.c_void_p
+            proc_type = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+            self._hook_proc = proc_type(self._ll_keyboard)
+            u.SetWindowsHookExW.argtypes = [ctypes.c_int, proc_type, ctypes.c_void_p, wintypes.DWORD]
+            u.SetWindowsHookExW.restype = ctypes.c_void_p
+            h = u.SetWindowsHookExW(_WH_KEYBOARD_LL, self._hook_proc, k.GetModuleHandleW(None), 0)
+            self._hook = h or None
+        except Exception:
+            self._hook = None
+
+    def _remove_hook(self):
+        if not self._hook or not _IS_WIN:
+            self._hook = None
+            return
+        try:
+            u = ctypes.WinDLL("user32", use_last_error=True)
+            u.UnhookWindowsHookEx.argtypes = [ctypes.c_void_p]
+            u.UnhookWindowsHookEx.restype = wintypes.BOOL
+            u.UnhookWindowsHookEx(self._hook)
+        except Exception:
+            pass
+        self._hook = None
+
+    def _ll_keyboard(self, nCode, wParam, lParam):
+        try:
+            if nCode >= 0 and self._minimized and lParam:
+                kb = ctypes.cast(ctypes.c_void_p(lParam), ctypes.POINTER(_KBDLLHOOKSTRUCT)).contents
+                key = _norm_key(int(kb.vkCode), int(kb.flags))
+                if key is not None:
+                    if wParam in _WM_HK_DOWN:
+                        self._hook_down.add(key)
+                        if not self._hook_fired and _combo_down(self._hook_down):
+                            self._hook_fired = True
+                            self.hotkey_trigger.emit()
+                    elif wParam in _WM_HK_UP:
+                        self._hook_down.discard(key)
+                        if not _combo_down(self._hook_down):
+                            self._hook_fired = False
+        except Exception:
+            pass
+        try:
+            u = ctypes.WinDLL("user32", use_last_error=True)
+            u.CallNextHookEx.argtypes = [ctypes.c_void_p, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
+            u.CallNextHookEx.restype = ctypes.c_ssize_t
+            return u.CallNextHookEx(None, nCode, wParam, lParam)
+        except Exception:
+            return 0
 
     def _place_mini(self):
         if self._mini is None:
@@ -288,7 +394,11 @@ class RobloxOverlay(QWidget):
             lctrl = bool(u.GetAsyncKeyState(0xA2) & 0x8000)
             rctrl = a3 or (ctrl and not lctrl)
             rshift = bool(u.GetAsyncKeyState(0xA1) & 0x8000)
-            down = rctrl and rshift
+            a5 = bool(u.GetAsyncKeyState(0xA5) & 0x8000)
+            menu = bool(u.GetAsyncKeyState(0x12) & 0x8000)
+            lalt = bool(u.GetAsyncKeyState(0xA4) & 0x8000)
+            ralt = a5 or (menu and not lalt)
+            down = (rctrl and rshift) or (ralt and rshift) or (rctrl and ralt)
         except Exception:
             down = False
         if down and not self._hotkey_down:
@@ -304,6 +414,7 @@ class RobloxOverlay(QWidget):
 
     def closeEvent(self, e):
         self._hotkey_timer.stop()
+        self._remove_hook()
         if self._mini is not None:
             self._mini.close()
             self._mini = None

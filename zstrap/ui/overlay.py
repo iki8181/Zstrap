@@ -39,7 +39,7 @@ class OverlayMini(QWidget):
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self._spoof = bool(spoof)
-        text = "Overlay has minimized, Press Rctrl + shift."
+        text = "Overlay has minimized, Press Rctrl + Rshift."
         fm = QFontMetrics(QFont("Segoe UI", 9))
         self.setFixedSize(max(240, fm.horizontalAdvance(text) + 44), 32)
         lay = QVBoxLayout(self)
@@ -86,6 +86,7 @@ class RobloxOverlay(QWidget):
         self._minimized = False
         self._mini = None
         self._hotkey_down = False
+        self._hotkey_n = 0
         self._hotkey_timer = QTimer(self)
         self._hotkey_timer.timeout.connect(self._hotkey_poll)
         self._on_uninject, self._on_reinject = on_uninject, on_reinject
@@ -279,8 +280,15 @@ class RobloxOverlay(QWidget):
             self._hotkey_timer.stop()
             return
         try:
-            u = ctypes.windll.user32
-            down = bool(u.GetAsyncKeyState(0xA3) & 0x8000) and bool(u.GetAsyncKeyState(0x10) & 0x8000)
+            u = ctypes.WinDLL("user32", use_last_error=True)
+            u.GetAsyncKeyState.argtypes = [ctypes.c_int]
+            u.GetAsyncKeyState.restype = ctypes.c_short
+            a3 = bool(u.GetAsyncKeyState(0xA3) & 0x8000)
+            ctrl = bool(u.GetAsyncKeyState(0x11) & 0x8000)
+            lctrl = bool(u.GetAsyncKeyState(0xA2) & 0x8000)
+            rctrl = a3 or (ctrl and not lctrl)
+            rshift = bool(u.GetAsyncKeyState(0xA1) & 0x8000)
+            down = rctrl and rshift
         except Exception:
             down = False
         if down and not self._hotkey_down:
@@ -288,7 +296,9 @@ class RobloxOverlay(QWidget):
             self.restore()
             return
         self._hotkey_down = down
-        self._place_mini()
+        self._hotkey_n += 1
+        if self._hotkey_n % 12 == 0:
+            self._place_mini()
         if self._mini is not None and not self._mini.isVisible():
             self._mini.show()
 

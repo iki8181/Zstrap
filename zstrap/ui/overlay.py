@@ -61,9 +61,7 @@ def _norm_key(vk, flags):
 def _combo_down(down):
     if not down:
         return False
-    return ((_VK_RCTRL in down and _VK_RSHIFT in down)
-            or (_VK_RALT in down and _VK_RSHIFT in down)
-            or (_VK_RCTRL in down and _VK_RALT in down))
+    return (_VK_RALT in down) or (_VK_RCTRL in down and _VK_RSHIFT in down)
 
 
 class OverlayMini(QWidget):
@@ -75,7 +73,7 @@ class OverlayMini(QWidget):
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self._spoof = bool(spoof)
-        text = "Overlay has minimized, Press Rctrl + Rshift."
+        text = "Overlay has minimized, Press RAlt."
         fm = QFontMetrics(QFont("Segoe UI", 9))
         self.setFixedSize(max(240, fm.horizontalAdvance(text) + 44), 32)
         lay = QVBoxLayout(self)
@@ -398,7 +396,7 @@ class RobloxOverlay(QWidget):
             menu = bool(u.GetAsyncKeyState(0x12) & 0x8000)
             lalt = bool(u.GetAsyncKeyState(0xA4) & 0x8000)
             ralt = a5 or (menu and not lalt)
-            down = (rctrl and rshift) or (ralt and rshift) or (rctrl and ralt)
+            down = ralt or (rctrl and rshift)
         except Exception:
             down = False
         if down and not self._hotkey_down:

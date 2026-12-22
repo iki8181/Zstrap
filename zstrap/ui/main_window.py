@@ -551,22 +551,13 @@ class Main(QWidget):
             t.toggled.connect(lambda on, pid=p["id"]: self._set_preset(pid, on))
             self.preset_toggles[p["id"]] = t
             lay.addWidget(card(p["name"], p["desc"], t))
-        row = QHBoxLayout()
-        row.setSpacing(8)
-        self.p_view = QComboBox()
-        for p in PRESETS:
-            self.p_view.addItem("%s  (%d flags)" % (p["name"], len(p["flags"])), p["id"])
-        cur = self.s.get("preset", "")
-        ids = [p["id"] for p in PRESETS]
-        if cur in ids:
-            self.p_view.setCurrentIndex(ids.index(cur))
-        self.p_view.currentIndexChanged.connect(self._fill_preset_table)
-        row.addWidget(self.p_view)
+        self.p_cap = QLabel("")
+        self.p_cap.setObjectName("sub")
+        lay.addWidget(self.p_cap)
         self.p_search = QLineEdit()
-        self.p_search.setPlaceholderText("Filter preset flags...")
+        self.p_search.setPlaceholderText("Filter flags...")
         self.p_search.textChanged.connect(self._filter_preset)
-        row.addWidget(self.p_search, 1)
-        lay.addLayout(row)
+        lay.addWidget(self.p_search)
         self.ptbl = QTableWidget(0, 2)
         self.ptbl.setHorizontalHeaderLabels(["Flag", "Value"])
         self.ptbl.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
@@ -580,11 +571,20 @@ class Main(QWidget):
         self._fill_preset_table()
         return w
 
+    def _shown_preset_id(self):
+        cur = self.s.get("preset", "")
+        if get_preset(cur):
+            return cur
+        return PRESETS[0]["id"] if PRESETS else ""
+
     def _fill_preset_table(self, *_a):
-        p = get_preset(self.p_view.currentData())
+        p = get_preset(self._shown_preset_id())
         self.ptbl.setRowCount(0)
         if not p:
+            self.p_cap.setText("")
             return
+        on = self.s.get("preset", "") == p["id"]
+        self.p_cap.setText("%s flags (%d)%s" % (p["name"], len(p["flags"]), " - active" if on else ""))
         for k, v in p["flags"].items():
             r = self.ptbl.rowCount()
             self.ptbl.insertRow(r)
@@ -594,6 +594,8 @@ class Main(QWidget):
             b.setFlags(b.flags() & ~Qt.ItemIsEditable)
             self.ptbl.setItem(r, 0, a)
             self.ptbl.setItem(r, 1, b)
+        if self.p_search.text():
+            self._filter_preset(self.p_search.text())
 
     def _filter_preset(self, text):
         t = text.lower()
@@ -608,15 +610,10 @@ class Main(QWidget):
                     t.blockSignals(True)
                     t.setChecked(False)
                     t.blockSignals(False)
-            i = self.p_view.findData(pid)
-            if i >= 0 and i != self.p_view.currentIndex():
-                self.p_view.blockSignals(True)
-                self.p_view.setCurrentIndex(i)
-                self.p_view.blockSignals(False)
-            self._fill_preset_table()
         elif self.s.get("preset") == pid:
             self.s["preset"] = ""
         save_settings(self.s)
+        self._fill_preset_table()
         self._auto_apply()
 
     def _page_graphics(self):

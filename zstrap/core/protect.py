@@ -31,6 +31,108 @@ def _k32():
     return k
 
 
+class _PBI(ctypes.Structure):
+    _fields_ = [("ExitStatus", ctypes.c_long), ("PebBaseAddress", ctypes.c_void_p),
+                ("AffinityMask", ctypes.c_void_p), ("BasePriority", ctypes.c_void_p),
+                ("Reserved", ctypes.c_void_p), ("UniqueProcessId", ctypes.c_void_p),
+                ("InheritedFromUniqueProcessId", ctypes.c_void_p)]
+
+
+def _harden_thread():
+    try:
+        ntdll = ctypes.WinDLL("ntdll")
+        k = _k32()
+        k.GetCurrentThread.restype = wintypes.HANDLE
+        k.GetCurrentThread.argtypes = []
+        ntdll.NtSetInformationThread.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
+        ntdll.NtSetInformationThread.restype = ctypes.c_long
+        ntdll.NtSetInformationThread(k.GetCurrentThread(), 0x11, None, 0)
+    except Exception:
+        pass
+
+
+def _peb_flags():
+    hit = []
+    if not _IS_WIN:
+        return hit
+    try:
+        ntdll = ctypes.WinDLL("ntdll")
+        k = _k32()
+        ntdll.NtQueryInformationProcess.argtypes = [
+            wintypes.HANDLE, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong)]
+        ntdll.NtQueryInformationProcess.restype = ctypes.c_long
+        pbi = _PBI()
+        ret = ctypes.c_ulong(0)
+        st = ntdll.NtQueryInformationProcess(k.GetCurrentProcess(), 0, ctypes.byref(pbi),
+                                             ctypes.sizeof(pbi), ctypes.byref(ret))
+        if st != 0 or not pbi.PebBaseAddress:
+            return hit
+        peb = int(pbi.PebBaseAddress)
+        k.ReadProcessMemory.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p,
+                                        ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
+        k.ReadProcessMemory.restype = wintypes.BOOL
+        proc = k.GetCurrentProcess()
+        one = ctypes.c_ubyte(0)
+        got = ctypes.c_size_t(0)
+        if k.ReadProcessMemory(proc, ctypes.c_void_p(peb + 2), ctypes.byref(one), 1, ctypes.byref(got)) and one.value:
+            hit.append("PEB.BeingDebugged")
+        four = ctypes.c_ulong(0)
+        if k.ReadProcessMemory(proc, ctypes.c_void_p(peb + 0xBC), ctypes.byref(four), 4, ctypes.byref(got)):
+            if four.value & 0x70:
+                hit.append("PEB.NtGlobalFlag")
+    except Exception:
+        pass
+    return hit
+
+
+class _PE32W(ctypes.Structure):
+    _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                ("th32DefaultHeapID", ctypes.c_void_p), ("th32ModuleID", wintypes.DWORD),
+                ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                ("pcPriClassBase", ctypes.c_long), ("dwFlags", wintypes.DWORD),
+                ("szExeFile", ctypes.c_wchar * 260)]
+
+
+_BAD_PROCS = (
+    "x64dbg", "x32dbg", "ollydbg", "windbg", "dnspy", "de4dot", "scylla", "pestudio",
+    "exeinfope", "reclass", "binaryninja", "ghidra", "ida64", "ida.exe", "ida.exe64",
+)
+
+
+def _bad_processes():
+    hit = []
+    if not _IS_WIN:
+        return hit
+    try:
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        k.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PE32W)]
+        k.Process32FirstW.restype = wintypes.BOOL
+        k.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PE32W)]
+        k.Process32NextW.restype = wintypes.BOOL
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        snap = k.CreateToolhelp32Snapshot(0x00000002, 0)
+        if not snap or snap == ctypes.c_void_p(-1).value:
+            return hit
+        try:
+            pe = _PE32W()
+            pe.dwSize = ctypes.sizeof(pe)
+            ok = k.Process32FirstW(snap, ctypes.byref(pe))
+            while ok:
+                name = (pe.szExeFile or "").lower()
+                for bad in _BAD_PROCS:
+                    if name.startswith(bad) or name == bad:
+                        hit.append(name)
+                        break
+                ok = k.Process32NextW(snap, ctypes.byref(pe))
+        finally:
+            k.CloseHandle(snap)
+    except Exception:
+        pass
+    return hit
+
+
 def _debugger_details():
     hit = []
     if not _IS_WIN:
@@ -151,7 +253,8 @@ def _check_resources():
 def guard(exit_code=1):
     if not _IS_WIN:
         return
-    hits = _debugger_details() + _debugger_windows()
+    _harden_thread()
+    hits = _debugger_details() + _debugger_windows() + _peb_flags() + _bad_processes()
     if hits:
         try:
             os._exit(exit_code)

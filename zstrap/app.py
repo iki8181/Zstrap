@@ -4,6 +4,12 @@ import sys
 
 def main():
 
+    try:
+        from .core.protect import guarded
+        guarded()
+    except Exception:
+        pass
+
     if len(sys.argv) >= 3 and sys.argv[1].lstrip("-").lower() == "watcher":
         from .core.integrations import run_watcher
         run_watcher(sys.argv[2])

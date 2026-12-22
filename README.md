@@ -13,7 +13,6 @@ straight into the running client's flag table.
 ## Features
 
 - **FastFlags, live.** Flags are written directly into the running Roblox process offsets.
-  `ClientAppSettings.json` is never created or modified.
 - **Crash-safe writes.** Only committed, already-writable pages inside the Roblox module are
   written (`NtWriteVirtualMemory`). `VirtualProtectEx` is never called. A build-string match and
   a layout sanity check gate every pass; original values are remembered and restored on Uninject.

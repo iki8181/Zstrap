@@ -70,9 +70,8 @@ def _debugger_details():
 
 _BAD_TITLES = (
     "x64dbg", "x32dbg", "ollydbg", "windbg", "dnspy", "de4dot", "ida pro",
-    "ida free", "ghidra", "process hacker", "system informer", "cheat engine",
+    "ida free", "ghidra", "process hacker", "system informer",
     "pestudio", "exeinfope", "resource hacker", "scylla", "reclass", "binary ninja",
-    "procmon", "procexp", "fiddler",
 )
 
 

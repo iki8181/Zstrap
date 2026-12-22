@@ -1,17 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Read the FastFlag table out of a running Roblox client.
-
-The client keeps its flag registry as a doubly linked list behind a small
-static map object. The map is marked with the float 1.0 in its first eight
-bytes, every node holds a std::string name and a descriptor pointer, and the
-descriptor holds a pointer to the value. This module scans the client for the
-map, validates the list structure, recovers the two descriptor field offsets
-from a flag whose published value is known, and exports every value RVA in the
-same shape as the text offsets file.
-
-Read-only. No handle is kept longer than one dump, and nothing here writes to
-the client.
-"""
 import bisect
 import ctypes
 import struct
@@ -35,7 +22,6 @@ from .memory import (
     running_build_string,
 )
 from .offsets import OffsetsStore, publish_offsets
-
 MAP_MARKER = 0x3F800000
 NODE_NEXT = 0x00
 NODE_PREV = 0x08
@@ -55,7 +41,6 @@ PROBES = (
     ("MaxClients", "int", 1023),
     ("VideoCaptureMaxLongSide", "int", 9999999),
 )
-
 _MEM_COMMIT = 0x1000
 _PAGE_GUARD = 0x100
 _PAGE_NOACCESS = 0x01
@@ -68,7 +53,6 @@ class _MBI(ctypes.Structure):
                     ("AllocationProtect", wintypes.DWORD), ("PartitionId", wintypes.WORD),
                     ("RegionSize", ctypes.c_size_t), ("State", wintypes.DWORD),
                     ("Protect", wintypes.DWORD), ("Type", wintypes.DWORD)]
-
 
 if _IS_WIN:
     _dk32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -83,7 +67,6 @@ else:
 
 
 class ReadOnlyClient:
-    """Minimal read-only view of RobloxPlayerBeta.exe."""
 
     def __init__(self, pid):
         self.pid = int(pid)
@@ -128,7 +111,6 @@ class ReadOnlyClient:
         return None
 
     def regions(self):
-        """Committed, readable regions inside the client image, in address order."""
         end = self.base + self.size
         addr = self.base
         out = []
@@ -158,7 +140,6 @@ def _valid(addr):
 
 
 def _std_string(reader, addr):
-    """Decode a std::string at addr: inline up to 15 bytes, otherwise a heap pointer."""
     head = reader.read(addr, 32)
     if not head or len(head) < 32:
         return None
@@ -193,7 +174,6 @@ def _ident(text):
 
 
 def _readable_spans(reader):
-    """Every committed, readable region in the process, sorted, for cheap pointer checks."""
     spans = []
     addr = MIN_ADDR
     for _ in range(400000):
@@ -223,7 +203,6 @@ def _in_spans(spans, addr, size=16):
 
 
 def _walk_names(reader, head, limit=600):
-    """Names from the list, with a strict prev-link check. None when malformed."""
     names = []
     seen = set()
     prev = head
@@ -261,7 +240,6 @@ def _known_names(prefix_map, old_flags):
 
 
 def _check_map(reader, addr, known, min_hits=6):
-    """Validate a candidate map object. Returns (head, names) or None."""
     if _q(reader.read(addr, 8), 0) != MAP_MARKER:
         return None
     head = _q(reader.read(addr + 8, 8), 0)
@@ -290,7 +268,6 @@ def _value_matches(reader, ptr, ftype, expected):
 
 
 def _find_layout(reader, head, probe_map, limit=MAX_NODES):
-    """Recover (getter_off, value_off) by matching a known flag's published value."""
     end = reader.base + reader.size
     prev = head
     node = _q(reader.read(head, 16), 0)
@@ -328,7 +305,6 @@ def _find_layout(reader, head, probe_map, limit=MAX_NODES):
 
 
 def _scan_order(reader, spans):
-    """Module image first (small, usually holds the static map), then the rest."""
     lo, hi = reader.base, reader.base + reader.size
     module = [(s, e) for s, e in spans if s >= lo and e <= hi]
     other = [(s, e) for s, e in spans if not (s >= lo and e <= hi)]
@@ -337,7 +313,6 @@ def _scan_order(reader, spans):
 
 
 def _find_map(reader, known, deadline, progress, old_store=None):
-    """Locate the flag map. Returns (map_addr, head, names, layout, slot_rva) or None."""
     spans = _readable_spans(reader)
     if not spans:
         return None
@@ -399,7 +374,6 @@ def _find_map(reader, known, deadline, progress, old_store=None):
 
 
 def _walk_flags(reader, head, getter_off, value_off, prefix_map, progress=None):
-    """Walk the list and return {clean: (value_rva, full_name, type)}."""
     end = reader.base + reader.size
     out = {}
     seen = set()
@@ -437,7 +411,6 @@ def _walk_flags(reader, head, getter_off, value_off, prefix_map, progress=None):
 
 
 def dump_offsets(pid, old_store=None, prefix_map=None, deadline=150.0, progress=None):
-    """Dump the running client's flag table into an OffsetsStore, or None."""
     if not _IS_WIN:
         return None
     t0 = time.monotonic()
@@ -483,12 +456,10 @@ def dump_offsets(pid, old_store=None, prefix_map=None, deadline=150.0, progress=
     finally:
         reader.close()
 
-
 _DUMP_MEM = {}
 
 
 def live_offsets(pid, old_store=None, prefix_map=None):
-    """Dump once per running build; later calls reuse the result."""
     build = running_build_string(pid)
     cached = _DUMP_MEM.get(build)
     if cached is not None and cached.valid():

@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Content modifications: custom font, emoji and restore manifests."""
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -33,7 +32,6 @@ from .deploy import (
 
 # ------------------------------------------------------------------ mods
 def handle_custom_font(vd, st):
-    """Instead of replacing fonts, rewrite the font family manifests to point at CustomFont.ttf."""
     gen = st.setdefault("font_generated", [])
     if os.path.isfile(CUSTOM_FONT):
         os.makedirs(FONT_FAMILIES, exist_ok=True)
@@ -88,8 +86,6 @@ def apply_emoji(s):
 
 
 def apply_mods(ver, st, manifest=None, progress=lambda pct, text: None):
-    """Copy Modifications/ over the client, skipping identical files, and restore anything that was removed
-    from the folder since last time (re-extracted from the original package)."""
     vd = version_dir(ver)
     os.makedirs(MODS_DIR, exist_ok=True)
     ok = True

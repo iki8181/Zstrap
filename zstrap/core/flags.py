@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-"""FastFlag naming, prefix map loading and value normalisation."""
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -36,7 +35,6 @@ def _flag_str(v):
 
 
 def build_flags(s):
-    """Graphics presets first, then the user's custom flags (custom wins)."""
     f = {"FFlagHandleAltEnterFullscreenManually": False}     # forced off by default
     tq = s.get("texture_quality", "default")
     if tq != "default":
@@ -83,7 +81,6 @@ LIVE_MAP_MARKER = 0x3F800000     # 1.0f sitting at FFlagList::Pointer on a match
 
 
 def split_flag_prefix(name):
-    """('DFInt', 'Foo') for 'DFIntFoo'; (None, name) when no known prefix."""
     for p in FLAG_PREFIXES:
         if name.startswith(p) and len(name) > len(p):
             return p, name[len(p):]
@@ -96,14 +93,12 @@ def clean_flag_name(flag_name):
 
 
 def parse_prefix_map(text):
-    """Build {clean_name: full_prefixed_name} from the bundled prefix map file."""
     pm = {}
 
     def add(token):
         p, clean = split_flag_prefix(str(token).strip())
         if p and clean and clean not in pm:
             pm[clean] = p + clean
-
     s = (text or "").lstrip()
     if s.startswith("{"):
         try:
@@ -120,7 +115,6 @@ def parse_prefix_map(text):
     for m in re.finditer(r"(?<![A-Za-z0-9_])([A-Za-z_][A-Za-z0-9_]{2,})", text or ""):
         add(m.group(1))
     return pm
-
 
 _PREFIX_LOCK = threading.Lock()
 _PREFIX_MEM = {"data": None}
@@ -151,7 +145,6 @@ def _read_prefix_file(path):
 
 
 def load_prefix_map(allow_network=False):
-    """Local clean -> prefixed flag map (18k+ entries in Resources/zxo_prefix_map.json)."""
     with _PREFIX_LOCK:
         if _PREFIX_MEM["data"] is not None:
             return _PREFIX_MEM["data"]
@@ -170,7 +163,6 @@ def load_prefix_map(allow_network=False):
 
 
 def resolve_full_flag(name, offsets_flags=None, prefix_map=None):
-    """Turn a clean or prefixed flag name into its full prefixed name when possible."""
     name = str(name).strip()
     if not name:
         return None

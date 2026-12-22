@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-"""CDN mirrors, manifests, package download and client installation."""
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -40,12 +39,10 @@ def http_json(url, timeout=15):
 class InvalidChannel(Exception):
     pass
 
-
 _base = {"url": ""}
 
 
 def init_connectivity():
-    """Probe all mirrors in parallel (staggered by priority); first healthy one wins. Returns None or an Exception."""
     if _base["url"]:
         return None
     q = queue.Queue()
@@ -63,7 +60,6 @@ def init_connectivity():
         except Exception as e:
             log("mirror %s failed: %s" % (url, e))
             q.put((None, e))
-
     for url, prio in BASE_URLS:
         threading.Thread(target=probe, args=(url, prio), daemon=True).start()
     first_err = None
@@ -86,7 +82,6 @@ def get_location(resource):
 
 
 def get_client_version(channel):
-    """-> (version_guid, human_version). Raises InvalidChannel for unknown/private channels."""
     default = channel.lower() == DEFAULT_CHANNEL
     path = "/v2/client-version/WindowsPlayer" + ("" if default else "/channel/" + channel)
     last = None
@@ -108,7 +103,6 @@ def get_client_version(channel):
 
 
 def fetch_deploy_history(limit=40):
-    """Recent Windows client deployments from DeployHistory.txt, newest first."""
     text = http_get(get_location("/DeployHistory.txt"), 20).decode("utf-8", "replace")
     rx = re.compile(r"New Client (version-[0-9a-fA-F]+) at ([0-9/]+ [0-9:]+ [AP]M)\.\.\. Done!")
     rows = [(m.group(1), m.group(2)) for m in rx.finditer(text)]
@@ -163,7 +157,6 @@ def safe_extract(zf, dest, only=None):
 
 
 def download_package(ver, pkg, on_bytes=lambda n: None):
-    """Downloads into the shared cache (named by md5 signature) and verifies it. Returns the zip path."""
     name, sig, csize, _size = pkg
     path = os.path.join(DOWNLOADS_DIR, sig)
     if os.path.isfile(path):
@@ -259,7 +252,6 @@ def installed_versions():
 
 
 def version_in_use(ver):
-    """A running exe can't be opened for writing on Windows; rename it aside first."""
     exe = os.path.join(version_dir(ver), "RobloxPlayerBeta.exe")
     if not os.path.isfile(exe):
         return False

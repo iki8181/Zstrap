@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Always-on-top overlay over Roblox with Inject / Uninject and spoof mode."""
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -30,7 +29,6 @@ from .theme import (
 
 
 class RobloxOverlay(QWidget):
-    """Small always-on-top bar that sits over Roblox while the client is detected."""
 
     def __init__(self, on_uninject, on_reinject, on_open, on_hide, on_spoof=None, spoof=False,
                  on_auto=None, on_repeat=None, auto=True, repeat=True):
@@ -46,7 +44,6 @@ class RobloxOverlay(QWidget):
         self._on_auto, self._on_repeat = on_auto, on_repeat
         self._auto, self._repeat = bool(auto), bool(repeat)
         self._spoof = bool(spoof)
-
         lay = QHBoxLayout(self)
         lay.setContentsMargins(14, 10, 12, 10)
         lay.setSpacing(8)
@@ -62,7 +59,6 @@ class RobloxOverlay(QWidget):
             self.gear.setText("\u2699")
         self.gear.clicked.connect(self._menu)
         lay.addWidget(self.gear)
-
         col = QVBoxLayout()
         col.setSpacing(1)
         self.title = QLabel("ZSTRAP")
@@ -72,7 +68,6 @@ class RobloxOverlay(QWidget):
         col.addWidget(self.title)
         col.addWidget(self.state)
         lay.addLayout(col, 1)
-
         btn_qss = ("QPushButton{background:#121216;border:1px solid #2c2c36;color:#e9e9ee;border-radius:6px;"
                    "padding:6px 10px;font-size:10px;font-weight:700;letter-spacing:1px;}"
                    "QPushButton:hover{background:#1c1c22;border:1px solid #e11d2e;color:#fff;}"
@@ -157,7 +152,6 @@ class RobloxOverlay(QWidget):
             self._on_spoof(bool(on))
 
     def set_spoof(self, on):
-        """WDA_EXCLUDEFROMCAPTURE: visible on this screen, absent from recordings and shares."""
         self._spoof = bool(on)
         if not (_IS_WIN and _u32):
             return

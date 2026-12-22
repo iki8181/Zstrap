@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Colours, stylesheet, window chrome and animated widgets."""
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -22,10 +21,8 @@ from ..core.config import (
     _resource_path,
 )
 
-
 ACCENT = "#e5484d"
 ACCENT_HI = "#ff5c63"
-
 QSS = """
 * { font-family: 'Segoe UI'; font-size: 13px; color: #e7e8ea; }
 QWidget { background: transparent; }
@@ -83,7 +80,6 @@ QToolTip { background: #17181c; color: #e7e8ea; border: 1px solid #2a2d34; }
 
 
 def app_icon():
-    """Bundled zxoos_logo.ico, or a generated red Z when the file is missing."""
     if APP_ICON and os.path.isfile(APP_ICON):
         ic = QIcon(APP_ICON)
         if not ic.isNull():
@@ -105,13 +101,11 @@ def app_icon():
 
 
 def nav_icon(name):
-    """Bundled white line icon for the sidebar, or an empty icon."""
     p = _resource_path(os.path.join("icons", name + ".png"))
     return QIcon(p) if p else QIcon()
 
 
 class NavDelegate(QStyledItemDelegate):
-    """Sidebar row: icon, label, quiet selected state."""
 
     def paint(self, p, opt, idx):
         p.save()
@@ -129,7 +123,6 @@ class NavDelegate(QStyledItemDelegate):
             p.setPen(Qt.NoPen)
             p.setBrush(QColor("#141519"))
             p.drawRoundedRect(r.adjusted(0, 2, 0, -2), 6, 6)
-
         ic = idx.data(Qt.DecorationRole)
         if isinstance(ic, QIcon) and not ic.isNull():
             pm = ic.pixmap(16, 16)
@@ -155,7 +148,6 @@ class NavDelegate(QStyledItemDelegate):
 
 
 class GradientBG(QWidget):
-    """Dark base with a deep red wash toward the top, kept behind the content."""
 
     def paintEvent(self, _e):
         p = QPainter(self)
@@ -176,7 +168,6 @@ class GradientBG(QWidget):
 
 
 class WinBtn(QPushButton):
-    """Minimise / close control, drawn by hand so the glyph never depends on a font."""
 
     def __init__(self, kind, parent=None):
         super().__init__(parent)
@@ -218,7 +209,6 @@ class WinBtn(QPushButton):
 
 
 class Toggle(QCheckBox):
-    """Pill switch with a round knob that slides. Checked = red track, knob right."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -262,7 +252,6 @@ class Toggle(QCheckBox):
 
 
 class TitleBar(QFrame):
-    """Custom header: icon, product name, version, window controls."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -316,7 +305,6 @@ class TitleBar(QFrame):
 
 
 class AnimatedStack(QStackedWidget):
-    """Page switch with a quick fade so the UI never snaps."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -347,7 +335,6 @@ class AnimatedStack(QStackedWidget):
 
 
 class WelcomeOverlay(QWidget):
-    """Intro card shown once when the bench opens."""
 
     def __init__(self, parent, version):
         super().__init__(parent)
@@ -418,7 +405,6 @@ class WelcomeOverlay(QWidget):
 
 
 def tinted_icon(path, color="#ffffff", size=64):
-    """Recolour a monochrome PNG (the gear ships black) so it reads on dark chrome."""
     pm = QPixmap(path)
     if pm.isNull():
         return QIcon()

@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Launch arguments, single-instance mutex, process and file helpers."""
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -12,7 +11,6 @@ from .config import (
 
 
 class NamedMutex:
-    """Only one launch/update at a time. Must be released by the thread that took it."""
     def __init__(self, name):
         self.name = "ZXOStrap-" + name
         self.h = None
@@ -88,7 +86,6 @@ def md5_file(path):
 
 
 def _self_command(*args):
-    """Command line that re-runs this program (used for the watcher and the protocol handler)."""
     if getattr(sys, "frozen", False):
         return [sys.executable] + list(args)
     pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
@@ -98,7 +95,6 @@ def _self_command(*args):
 
 # ------------------------------------------------------------------ launch arguments
 class LaunchSettings:
-    """Launch arguments: roblox-player URI, version-xxx, and -flag [data] arguments."""
     def __init__(self, argv):
         self.flags = {}
         self.uri = None

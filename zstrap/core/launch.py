@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Protocol registration, target resolution and prepare_and_launch."""
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -144,7 +143,6 @@ def start_integrations(s):
 
 
 def resolve_target(s, ls):
-    """Decide channel + version for this launch. Returns (version, channel)."""
     channel = s.get("channel", DEFAULT_CHANNEL)
     if ls is not None:
         c = ls.data("channel")
@@ -165,12 +163,10 @@ def resolve_target(s, ls):
         log("channel %s is invalid, using %s" % (channel, DEFAULT_CHANNEL))
         return get_client_version(DEFAULT_CHANNEL)[0], DEFAULT_CHANNEL
 
-
 LAST_LAUNCH_PID = 0
 
 
 def _sync_offsets_when_ready(pid):
-    """Dump offsets for the build that just started, once its build string is readable."""
     try:
         from .memory import running_build_string
         from .offsets import sync_offsets
@@ -190,7 +186,6 @@ def _sync_offsets_when_ready(pid):
 
 
 def prepare_and_launch(s, ls=None, progress=lambda pct, text: None):
-    """Install if needed, write FastFlags + mods, start the player and live-inject flags."""
     global LAST_LAUNCH_PID
     LAST_LAUNCH_PID = 0
     uri = ls.uri if ls else None

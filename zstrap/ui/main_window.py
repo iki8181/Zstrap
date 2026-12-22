@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Zstrap settings window."""
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -120,7 +119,6 @@ class Main(QWidget):
     build_ready = Signal(str)
     dumper_progress = Signal(int, str)
     dumper_done = Signal(object)
-
     ICONS = ("puzzle", "flag", "palette", "plug", "sliders-horizontal", "zap", "download",
              "history", "database", "info")
     PAGES = (("Mods", "_page_mods"), ("FastFlags", "_page_flags"), ("Appearance", "_page_graphics"),
@@ -189,11 +187,9 @@ class Main(QWidget):
 
         self.topbar = TitleBar(self)
         outer.addWidget(self.topbar)
-
         body = QHBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(0)
-
         side = QFrame()
         side.setObjectName("sidebar")
         side.setFixedWidth(196)
@@ -224,7 +220,6 @@ class Main(QWidget):
         body.addWidget(side)
         body.addWidget(self.stack, 1)
         outer.addLayout(body, 1)
-
         bar = QFrame()
         bar.setObjectName("bottombar")
         bl = QHBoxLayout(bar)
@@ -918,7 +913,6 @@ class Main(QWidget):
         self.tbl.blockSignals(False)
 
     def _auto_apply(self):
-        """Every flag edit is saved and, if Roblox is up, injected right now."""
         if not hasattr(self, "tbl") or not hasattr(self, "t_live"):
             return
         self.s["flags"] = self._table_flags()

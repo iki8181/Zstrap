@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Application entry point. The watcher mode is dispatched before Qt is imported."""
 import sys
 
 
@@ -17,7 +16,6 @@ def main():
     from .ui.dialogs import LaunchDialog
     from .ui.main_window import Main
     import traceback
-
     try:
         ls = LaunchSettings(sys.argv[1:])
         app = QApplication(sys.argv)

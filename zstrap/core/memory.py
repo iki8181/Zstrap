@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Win32 process memory access, module lookup and Roblox process detection."""
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -38,7 +37,6 @@ class _MODULEENTRY32W(ctypes.Structure):
                     ("ProccntUsage", wintypes.DWORD), ("modBaseAddr", ctypes.c_void_p),
                     ("modBaseSize", wintypes.DWORD), ("hModule", wintypes.HMODULE),
                     ("szModule", wintypes.WCHAR * 256), ("szExePath", wintypes.WCHAR * 260)]
-
 
 if _IS_WIN and _k32 and _ntdll:
     _k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
@@ -103,7 +101,6 @@ def _proc_image_path(pid):
 
 
 def running_build_string(pid):
-    """version-xxxx folder name of the RUNNING process (not the newest build on disk)."""
     if not pid:
         return "unknown"
     p = _proc_image_path(pid)
@@ -134,7 +131,6 @@ def _module_info(pid, name="RobloxPlayerBeta.exe"):
 
 
 class LiveMemory:
-    """Short-lived handle to the Roblox process. Closed after every pass to stay unobtrusive."""
 
     def __init__(self, pid):
         self.pid = int(pid)
@@ -185,14 +181,6 @@ class LiveMemory:
         return None
 
     def write(self, addr, data):
-        """Write into a page that is ALREADY writable. Never flips protection.
-
-        VirtualProtectEx on the Roblox image is what crashed clients: it flips a
-        section to writable while the game threads are reading it, and leaves the
-        page state different from what the integrity check expects. So the rule
-        here is simple - committed, writable, inside one region, NtWrite only.
-        Everything else is refused and stays JSON-only.
-        """
         if not self.h:
             return False, "No process handle"
         size = len(data)
@@ -227,7 +215,6 @@ class _PE32(ctypes.Structure):
 
 
 def find_roblox_pids():
-    """All running RobloxPlayerBeta.exe PIDs."""
     if not (_IS_WIN and _k32):
         return []
     out = []
@@ -253,14 +240,12 @@ def find_roblox_pids():
 
 
 def find_roblox_pid():
-    """PID of a running RobloxPlayerBeta.exe, or 0."""
     pids = find_roblox_pids()
     return pids[0] if pids else 0
 
 
 
 def roblox_window_rect(pid):
-    """Screen rect of the largest visible Roblox window belonging to pid (or any pid in a list)."""
     if not (_IS_WIN and _u32 and pid):
         return None
     wanted = set(pid) if isinstance(pid, (list, tuple, set)) else {pid}
@@ -279,7 +264,6 @@ def roblox_window_rect(pid):
         except Exception:
             pass
         return True
-
     try:
         _u32.EnumWindows(EnumProc(cb), 0)
     except Exception:

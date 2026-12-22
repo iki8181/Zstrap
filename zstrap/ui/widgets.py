@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Small shared widgets and helpers."""
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error

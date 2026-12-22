@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Activity watcher, history and Discord Rich Presence."""
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -39,7 +38,6 @@ def add_history(entry):
 
 
 def universe_details(universe_id):
-    """-> dict(name, creator, verified, icon) or None. Public Roblox web APIs."""
     try:
         g = http_json("https://games.roblox.com/v1/games?universeIds=%s" % universe_id).get("data", [])
         if not g:
@@ -60,7 +58,6 @@ def universe_details(universe_id):
 
 
 class ActivityWatcher:
-    """Tails the Roblox log and tracks join / leave."""
     E_LEAVING = "[FLog::SingleSurfaceApp] leaveUGCGameInternal"
     E_JOINING = "[FLog::Output] ! Joining game"
     E_TELEPORT = "[FLog::UgcExperienceController] UgcExperienceController: doTeleport: joinScriptUrl"
@@ -163,7 +160,6 @@ class ActivityWatcher:
 
 
 class RichPresence:
-    """Discord RPC through pypresence (optional dependency)."""
     def __init__(self, client_id, hide_buttons=True):
         self.hide_buttons = hide_buttons
         self.rpc = None
@@ -215,7 +211,6 @@ class RichPresence:
 
 
 def run_watcher(b64):
-    """Headless background process started by the launcher: tracks the game, drives RPC, closes integrations."""
     try:
         info = json.loads(base64.b64decode(b64).decode("utf-8"))
         s = load_settings()
@@ -235,7 +230,6 @@ def run_watcher(b64):
             add_history(d)
             if rpc:
                 rpc.clear()
-
         w = ActivityWatcher(info["log"], info["pid"], joined, left)
         w.run()
         if rpc:

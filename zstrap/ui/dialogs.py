@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Launch splash shown while Roblox is checked, updated, modified and started."""
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -35,7 +34,6 @@ from ..core.launch import (
 
 
 class LaunchRing(QWidget):
-    """Logo inside a track ring with a red arc sweeping around it."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -70,7 +68,6 @@ class LaunchRing(QWidget):
 
 
 class LaunchDialog(QDialog):
-    """Frameless splash: checks Roblox, installs/modifies on update, then starts it."""
 
     def __init__(self, s, ls):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Dialog)
@@ -81,11 +78,9 @@ class LaunchDialog(QDialog):
         self.setFixedSize(440, 178)
         self._drag = None
         self._brand = "v" + APP_VER
-
         lay = QVBoxLayout(self)
         lay.setContentsMargins(22, 18, 22, 16)
         lay.setSpacing(10)
-
         head = QHBoxLayout()
         head.setSpacing(10)
         logo = QLabel()
@@ -102,7 +97,6 @@ class LaunchDialog(QDialog):
         head.addWidget(ver)
         head.addStretch(1)
         lay.addLayout(head)
-
         mid = QHBoxLayout()
         mid.setSpacing(16)
         self.ring = LaunchRing()

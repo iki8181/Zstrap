@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Local offsets.hpp / cache parser. No network access."""
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -35,7 +34,6 @@ _RX_HEADER_VERSION = re.compile(rb"Roblox Version\s*:\s*(version-[0-9a-fA-F]+)")
 
 
 def parse_offsets_hpp(body):
-    """offsets.hpp bytes -> (flags {clean: {rva, full_name, type}}, structs, build)."""
     structs = {}
     stripped = body
     m = _RX_FLAGLIST_NS.search(stripped)
@@ -87,7 +85,6 @@ class OffsetsStore:
         return len(self.flags) >= MIN_VALID_FLAGS and bool(self.structs.get("Pointer"))
 
     def to_hpp(self):
-        """Render this store as a C++ offsets.hpp header (FFlagOffsets namespace)."""
         order = {"Pointer": 0, "ToFlag": 1, "ToValue": 2}
         rows = []
         used = set()
@@ -174,13 +171,11 @@ class OffsetsStore:
         self.source = data.get("source") or "cache"
         return True
 
-
 _OFFSETS_LOCK = threading.Lock()
 _OFFSETS_MEM = {"store": None}
 
 
 def _load_local_offsets():
-    """Read offsets from a local file: offsets.hpp next to the app, or the JSON cache."""
     cands = [OFFSETS_FILE, os.path.join(APP_DIR, "offsets.hpp"), _resource_path("offsets.hpp")]
     for path in cands:
         if path and os.path.isfile(path):
@@ -204,7 +199,6 @@ def _load_local_offsets():
 
 
 def get_offsets(force_refresh=False, allow_network=False):
-    """Return a valid OffsetsStore from memory or local files. Never touches the network."""
     with _OFFSETS_LOCK:
         cached = _OFFSETS_MEM["store"]
         if cached is not None and cached.valid() and not force_refresh:
@@ -215,13 +209,11 @@ def get_offsets(force_refresh=False, allow_network=False):
             return local
         return cached if (cached is not None and cached.valid()) else None
 
-
 _SYNC_LOCK = threading.Lock()
 _SYNC_TRIED = {"build": "", "at": 0.0}
 
 
 def publish_offsets(st):
-    """Make a freshly dumped store the one every caller sees."""
     if st is None or not st.valid():
         return
     with _OFFSETS_LOCK:
@@ -230,11 +222,6 @@ def publish_offsets(st):
 
 
 def sync_offsets(pid=None, progress=None, min_interval=45.0):
-    """Offsets that match the running client. Dumps them from memory when they don't.
-
-    Called by the launcher and the live injector, so a Roblox update is handled
-    without a bundled offsets file and without a remote endpoint.
-    """
     st = get_offsets(allow_network=False)
     if not pid:
         return st
@@ -267,7 +254,6 @@ def sync_offsets(pid=None, progress=None, min_interval=45.0):
 
 
 def get_zstrap_build(force_refresh=False):
-    """The Roblox build that Zstrap's own modified client pins to (matches offsets)."""
     try:
         st = get_offsets(force_refresh=force_refresh, allow_network=False)
     except Exception:

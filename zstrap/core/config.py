@@ -1,10 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Paths, defaults, settings and small JSON/log helpers."""
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
 from ctypes import wintypes
-
 
 APP_NAME = "Zstrap"
 APP_VER = "2.12.0"
@@ -26,7 +24,6 @@ for _d in (APP_DIR, VERSIONS_DIR, DOWNLOADS_DIR, MODS_DIR):
 
 
 def _resource_path(name):
-    """Find a bundled file: Resources folder, script folder, PyInstaller _MEIPASS, or cwd."""
     cands = []
     if getattr(sys, "_MEIPASS", None):
         cands.append(os.path.join(sys._MEIPASS, name))
@@ -57,7 +54,6 @@ def _resource_path(name):
 
 
 def _documents_dir():
-    """Real Documents folder (handles OneDrive redirection), else ~/Documents."""
     try:
         from ctypes import wintypes as _wt
         _shell = ctypes.windll.shell32
@@ -75,7 +71,6 @@ def _documents_dir():
         pass
     return os.path.join(os.path.expanduser("~"), "Documents")
 
-
 APP_ICON = _resource_path("zxoos_logo.ico")
 ICON_DIR = os.path.join(APP_DIR, "Icons")
 OFFSETS_EXPORT_DIR = os.path.join(_documents_dir(), "Zstraps")
@@ -89,7 +84,6 @@ for _d in (OFFSETS_EXPORT_DIR,):
 PREFIX_CACHE = os.path.join(APP_DIR, "prefix_map.json")
 # Fallback pinned build for the Zstrap Modified client when no offsets cache exists yet.
 ZSTRAP_FALLBACK_BUILD = "version-43c2aca1168645f1"
-
 DEFAULT_CHANNEL = "production"
 VER_RE = re.compile(r"^version-[0-9a-f]{16}$")
 CHANNEL_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
@@ -125,7 +119,6 @@ PACKAGE_DIRS = {
     "extracontent-places.zip": "ExtraContent/places",
 }
 # WebView2RuntimeInstaller.zip is intentionally not installed (only needed when WebView2 is missing)
-
 EMOJI_PRESETS = {  # key -> (file name, md5)
     "catmoji": ("Catmoji.ttf", "98138f398a8cde897074dd2b8d53eca0"),
     "windows11": ("Win1122H2SegoeUIEmoji.ttf", "d50758427673578ddf6c9edcdbf367f5"),
@@ -136,7 +129,6 @@ EMOJI_URL = "https://github.com/selvoxel/rbxcustom-fontemojis/releases/download/
 EMOJI_PATH = os.path.join(MODS_DIR, "content", "fonts", "TwemojiMozilla.ttf")
 CUSTOM_FONT = os.path.join(MODS_DIR, "content", "fonts", "CustomFont.ttf")
 FONT_FAMILIES = os.path.join(MODS_DIR, "content", "fonts", "families")
-
 DEFAULTS = {
     "version_mode": "latest",        # latest | zstrap (our modified build) | custom
     "custom_version": "",

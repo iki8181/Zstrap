@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Crash-safe live FastFlag injection, watchdog and restoring original values."""
 import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
 import base64, ctypes, queue, stat, datetime, struct, math, random
 import urllib.request, urllib.error
@@ -113,12 +112,6 @@ def _resolve_flag_type(full_name, info):
 
 
 def _layout_sane(mem, store, base, prefix_map):
-    """Cheap sanity gate before a write pass: a handful of known bool flags must read as 0 or 1.
-
-    The exact build string is the primary gate; this catches a stale offsets file
-    that still carries the right version label but the wrong RVAs. Reading
-    FFlagList::Pointer as a float was wrong - that slot holds a pointer, not 1.0.
-    """
     if not prefix_map:
         return True
     checked = 0
@@ -140,7 +133,6 @@ def _layout_sane(mem, store, base, prefix_map):
 
 
 def inject_flags_once(pid, flags, store=None, prefix_map=None, fetch_offsets=True):
-    """One guarded live-write pass. Returns a status dict; never raises on memory errors."""
     out = {"status": "retry", "written": 0, "same": 0, "json_only": 0, "failed": 0,
            "missing": 0, "total": 0, "running": "unknown", "offsets": "", "message": ""}
     if not _IS_WIN or not _k32 or not _ntdll:
@@ -260,7 +252,6 @@ def inject_flags_once(pid, flags, store=None, prefix_map=None, fetch_offsets=Tru
                 running, json_only)
     return out
 
-
 _LIVE_LOCK = threading.RLock()
 _LIVE_STATE = {"stage": "idle", "message": "No live injection session yet.", "pid": 0,
                "running": "", "offsets": "", "written": 0, "updated": 0.0}
@@ -285,11 +276,6 @@ def _set_live_state(stage, message, pid=0, quiet=False, **extra):
 
 
 def start_live_injector(pid, flags, repeat=True):
-    """Start the guarded background injector for a running Roblox.
-
-    repeat=True keeps a watchdog that re-applies flags the client reverts;
-    repeat=False does a single pass and stops (anti-ban: less traffic).
-    """
     if not pid or not flags or not _IS_WIN:
         return None
     global _LIVE_GEN
@@ -307,7 +293,6 @@ def _live_inject_worker(gen, pid, flags, repeat=True):
     def current():
         with _LIVE_LOCK:
             return _LIVE_GEN == gen
-
     store = None
     pm = load_prefix_map(allow_network=False)
     res = None
@@ -397,11 +382,6 @@ def originals_count(pid=None):
 
 
 def revert_live(pid=None):
-    """Put every captured original value back, then stop the watchdog.
-
-    Same write rules as injection - already-writable pages only, no protection
-    flips. Whatever cannot be restored stays recorded so a second call retries.
-    """
     stop_live_injector()
     time.sleep(0.25)                                     # let any in-flight pass finish
     with _ORIG_LOCK:

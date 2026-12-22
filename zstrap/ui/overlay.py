@@ -1,0 +1,219 @@
+# -*- coding: utf-8 -*-
+"""Always-on-top overlay over Roblox with Inject / Uninject and spoof mode."""
+import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
+import base64, ctypes, queue, stat, datetime, struct, math, random
+import urllib.request, urllib.error
+from ctypes import wintypes
+from PySide6.QtCore import (Qt, QObject, Signal, QTimer, QPropertyAnimation, QEasingCurve,
+                            QPoint, QRectF, QSize, QVariantAnimation, QEvent)
+from PySide6.QtGui import (QIcon, QPixmap, QPainter, QColor, QLinearGradient, QRadialGradient,
+                           QFont, QPen, QBrush, QFontMetrics, QPainterPath, QAction)
+from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+                               QListWidget, QListWidgetItem, QStackedWidget, QTableWidget,
+                               QTableWidgetItem, QHeaderView, QAbstractItemView, QLineEdit, QCheckBox,
+                               QComboBox, QSpinBox, QProgressBar, QFileDialog, QMessageBox, QFrame,
+                               QRadioButton, QButtonGroup, QDialog, QScrollArea, QSizePolicy, QSizeGrip,
+                               QGraphicsOpacityEffect, QMenu)
+
+from ..core.memory import (
+    _IS_WIN,
+    _u32,
+)
+
+from ..core.config import (
+    _resource_path,
+)
+
+from .theme import (
+    tinted_icon,
+)
+
+
+class RobloxOverlay(QWidget):
+    """Small always-on-top bar that sits over Roblox while the client is detected."""
+
+    def __init__(self, on_uninject, on_reinject, on_open, on_hide, on_spoof=None, spoof=False,
+                 on_auto=None, on_repeat=None, auto=True, repeat=True):
+        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool |
+                         Qt.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WA_ShowWithoutActivating, True)
+        self.setFixedSize(424, 72)
+        self._drag = None
+        self._pinned = False
+        self._on_uninject, self._on_reinject = on_uninject, on_reinject
+        self._on_open, self._on_hide, self._on_spoof = on_open, on_hide, on_spoof
+        self._on_auto, self._on_repeat = on_auto, on_repeat
+        self._auto, self._repeat = bool(auto), bool(repeat)
+        self._spoof = bool(spoof)
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(14, 10, 12, 10)
+        lay.setSpacing(8)
+        self.gear = QPushButton()
+        self.gear.setObjectName("ovgear")
+        self.gear.setFixedSize(38, 38)
+        self.gear.setCursor(Qt.PointingHandCursor)
+        png = _resource_path("zxo_settings.png")
+        if png:
+            self.gear.setIcon(tinted_icon(png, "#f2f2f4", 48))
+            self.gear.setIconSize(QSize(24, 24))
+        else:
+            self.gear.setText("\u2699")
+        self.gear.clicked.connect(self._menu)
+        lay.addWidget(self.gear)
+
+        col = QVBoxLayout()
+        col.setSpacing(1)
+        self.title = QLabel("ZSTRAP")
+        self.title.setStyleSheet("color:#ff3b4d;font-size:10px;font-weight:700;letter-spacing:2px;background:transparent;")
+        self.state = QLabel("Monitoring Roblox")
+        self.state.setStyleSheet("color:#ffffff;font-size:12px;background:transparent;")
+        col.addWidget(self.title)
+        col.addWidget(self.state)
+        lay.addLayout(col, 1)
+
+        btn_qss = ("QPushButton{background:#121216;border:1px solid #2c2c36;color:#e9e9ee;border-radius:6px;"
+                   "padding:6px 10px;font-size:10px;font-weight:700;letter-spacing:1px;}"
+                   "QPushButton:hover{background:#1c1c22;border:1px solid #e11d2e;color:#fff;}"
+                   "QPushButton:disabled{background:#0e0e11;border:1px solid #1d1d22;color:#4c4c55;}")
+        self.b_inj = QPushButton("INJECT")
+        self.b_inj.setCursor(Qt.PointingHandCursor)
+        self.b_inj.setStyleSheet(btn_qss)
+        self.b_inj.clicked.connect(self._inject)
+        lay.addWidget(self.b_inj)
+
+        self.b_un = QPushButton("UNINJECT")
+        self.b_un.setCursor(Qt.PointingHandCursor)
+        self.b_un.setStyleSheet("QPushButton{background:#2a0a0e;border:1px solid #7a1622;color:#ff8b96;"
+                                "border-radius:6px;padding:6px 10px;font-size:10px;font-weight:700;letter-spacing:1px;}"
+                                "QPushButton:hover{background:#3d0d13;border:1px solid #e11d2e;color:#fff;}"
+                                "QPushButton:disabled{background:#0e0e11;border:1px solid #1d1d22;color:#4c4c55;}")
+        self.b_un.clicked.connect(self._uninject)
+        lay.addWidget(self.b_un)
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        r = QRectF(0.5, 0.5, self.width() - 1, self.height() - 1)
+        p.setPen(QPen(QColor(225, 29, 46, 170), 1))
+        p.setBrush(QColor(8, 8, 10, 236))
+        p.drawRoundedRect(r, 12, 12)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#e11d2e"))
+        p.drawRoundedRect(QRectF(1, 16, 3, self.height() - 32), 1.5, 1.5)
+        p.end()
+
+    def _menu(self):
+        m = QMenu(self)
+        m.setStyleSheet(
+            "QMenu{background:#0a0a0d;border:1px solid #2a2a33;border-radius:10px;padding:6px;}"
+            "QMenu::item{padding:8px 22px 8px 16px;border-radius:6px;color:#e9e9ee;}"
+            "QMenu::item:selected{background:#2a0d12;color:#ffffff;}"
+            "QMenu::separator{height:1px;background:#1e1e26;margin:6px 8px;}"
+            "QMenu::indicator{width:12px;height:12px;}")
+        a1 = QAction("Auto inject on detect", m)
+        a1.setCheckable(True)
+        a1.setChecked(self._auto)
+        a1.toggled.connect(self._set_auto)
+        m.addAction(a1)
+        a2 = QAction("Repeat inject (watchdog)", m)
+        a2.setCheckable(True)
+        a2.setChecked(self._repeat)
+        a2.toggled.connect(self._set_repeat)
+        m.addAction(a2)
+        m.addSeparator()
+        a3 = QAction("Spoof mode (hidden from capture)", m)
+        a3.setCheckable(True)
+        a3.setChecked(self._spoof)
+        a3.toggled.connect(self._toggle_spoof)
+        m.addAction(a3)
+        m.addSeparator()
+        m.addAction("Open Zstrap", self._on_open)
+        m.addAction("Hide overlay", self._on_hide)
+        m.setMinimumWidth(268)
+        gp = self.gear.mapToGlobal(QPoint(0, self.gear.height() + 6))
+        scr = self.screen().availableGeometry() if self.screen() else None
+        size = m.sizeHint()
+        if scr is not None:
+            gp.setX(min(gp.x(), scr.right() - size.width() - 8))
+            if gp.y() + size.height() > scr.bottom():
+                gp.setY(self.mapToGlobal(QPoint(0, 0)).y() - size.height() - 6)
+        m.exec(gp)
+
+    def _set_auto(self, on):
+        self._auto = bool(on)
+        if self._on_auto:
+            self._on_auto(bool(on))
+
+    def _set_repeat(self, on):
+        self._repeat = bool(on)
+        if self._on_repeat:
+            self._on_repeat(bool(on))
+
+    def _toggle_spoof(self, on):
+        self.set_spoof(on)
+        if self._on_spoof:
+            self._on_spoof(bool(on))
+
+    def set_spoof(self, on):
+        """WDA_EXCLUDEFROMCAPTURE: visible on this screen, absent from recordings and shares."""
+        self._spoof = bool(on)
+        if not (_IS_WIN and _u32):
+            return
+        try:
+            hwnd = int(self.winId())
+            _u32.SetWindowDisplayAffinity.argtypes = [wintypes.HWND, wintypes.DWORD]
+            _u32.SetWindowDisplayAffinity.restype = wintypes.BOOL
+            ok = _u32.SetWindowDisplayAffinity(hwnd, 0x00000011 if on else 0x00000000)
+            if not ok and on:
+                _u32.SetWindowDisplayAffinity(hwnd, 0x00000001)   # older Windows fallback
+        except Exception:
+            pass
+
+    def _inject(self):
+        self.state.setText("Injecting...")
+        threading.Thread(target=self._on_reinject, daemon=True, name="ZstrapOvInject").start()
+
+    def _uninject(self):
+        self.state.setText("Uninjecting...")
+        threading.Thread(target=self._on_uninject, daemon=True, name="ZstrapUninject").start()
+
+    def set_state(self, text, active):
+        self.state.setText(text)
+        self.b_un.setEnabled(active)
+
+    # ---------------- drag: handled from an app-wide filter so clicks on child
+    # widgets (labels, the gear) still move the bar
+    def showEvent(self, e):
+        super().showEvent(e)
+        QApplication.instance().installEventFilter(self)
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        QApplication.instance().removeEventFilter(self)
+
+    def _grab_point(self, obj):
+        if obj is None or not isinstance(obj, QWidget):
+            return None
+        if obj is self or self.isAncestorOf(obj):
+            return obj.mapToGlobal(QPoint(0, 0))
+        return None
+
+    def eventFilter(self, obj, ev):
+        if not self.isVisible():
+            return False
+        t = ev.type()
+        if t == QEvent.MouseButtonPress and ev.button() == Qt.LeftButton:
+            p = self._grab_point(obj)
+            if p is not None:
+                self._drag = ev.globalPosition().toPoint() - self.frameGeometry().topLeft()
+                self._pinned = True
+                return False
+        elif t == QEvent.MouseMove and self._drag is not None:
+            if ev.buttons() & Qt.LeftButton:
+                self.move(ev.globalPosition().toPoint() - self._drag)
+                return False
+        elif t == QEvent.MouseButtonRelease:
+            self._drag = None
+        return False

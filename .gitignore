@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+build/
+dist/
+*.spec
+
+# PyInstaller / release output
+release/
+out/
+
+# Local runtime files (never commit)
+settings.json
+offsets.hpp
+offsets_cache.json
+prefix_map.json
+*.log
+
+# IDE / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

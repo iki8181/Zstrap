@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zstrap"
+version = "2.12.0"
+description = "Roblox bootstrapper and modified-client manager with live FastFlag injection"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+dependencies = ["PySide6>=6.7"]
+
+[project.optional-dependencies]
+rpc = ["pypresence>=4.3"]
+build = ["pyinstaller>=6.0"]
+
+[tool.setuptools.packages.find]
+include = ["zstrap*"]
+
+[tool.setuptools.package-data]
+zstrap = ["Resources/*"]

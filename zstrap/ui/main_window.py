@@ -1,0 +1,1006 @@
+# -*- coding: utf-8 -*-
+"""Zstrap settings window."""
+import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
+import base64, ctypes, queue, stat, datetime, struct, math, random
+import urllib.request, urllib.error
+from ctypes import wintypes
+from PySide6.QtCore import (Qt, QObject, Signal, QTimer, QPropertyAnimation, QEasingCurve,
+                            QPoint, QRectF, QSize, QVariantAnimation, QEvent)
+from PySide6.QtGui import (QIcon, QPixmap, QPainter, QColor, QLinearGradient, QRadialGradient,
+                           QFont, QPen, QBrush, QFontMetrics, QPainterPath, QAction)
+from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+                               QListWidget, QListWidgetItem, QStackedWidget, QTableWidget,
+                               QTableWidgetItem, QHeaderView, QAbstractItemView, QLineEdit, QCheckBox,
+                               QComboBox, QSpinBox, QProgressBar, QFileDialog, QMessageBox, QFrame,
+                               QRadioButton, QButtonGroup, QDialog, QScrollArea, QSizePolicy, QSizeGrip,
+                               QGraphicsOpacityEffect, QMenu)
+
+from ..core.config import (
+    APP_DIR,
+    APP_NAME,
+    APP_VER,
+    CHANNEL_RE,
+    CUSTOM_FONT,
+    DEFAULT_CHANNEL,
+    EMOJI_PRESETS,
+    HISTORY_FILE,
+    MODS_DIR,
+    VER_RE,
+    ZSTRAP_FALLBACK_BUILD,
+    _write_json,
+    load_settings,
+    log,
+    save_settings,
+)
+
+from .theme import (
+    AnimatedStack,
+    GradientBG,
+    QSS,
+    TitleBar,
+    Toggle,
+    WelcomeOverlay,
+    app_icon,
+)
+
+from .widgets import (
+    Bridge,
+    card,
+    open_path,
+    page_header,
+)
+
+from ..core.system import (
+    NamedMutex,
+    _clear_ro,
+)
+
+from .overlay import (
+    RobloxOverlay,
+)
+
+from ..core.memory import (
+    _IS_WIN,
+    _u32,
+    find_roblox_pid,
+    find_roblox_pids,
+    roblox_window_rect,
+)
+
+from ..core.flags import (
+    build_flags,
+    infer_value,
+)
+
+from ..core.injector import (
+    get_live_status,
+    originals_count,
+    revert_live,
+    start_live_injector,
+)
+
+from ..core.offsets import (
+    get_offsets,
+    get_zstrap_build,
+)
+
+from ..core.deploy import (
+    init_connectivity,
+    install_version,
+    installed_versions,
+    version_dir,
+    version_in_use,
+)
+
+from ..core.integrations import (
+    load_history,
+)
+
+from ..core.launch import (
+    prepare_and_launch,
+    resolve_target,
+    set_default_launcher,
+)
+
+
+class Main(QWidget):
+    build_ready = Signal(str)
+
+    GLYPHS = ("\u2699\ufe0e", "\u2691\ufe0e", "\u25e7", "\u25c8", "\u2630", "\u2193", "\u25f7", "\u24d8")
+    PAGES = (("Mods", "_page_mods"), ("FastFlags", "_page_flags"), ("Appearance", "_page_graphics"),
+             ("Integrations", "_page_integrations"), ("Behaviour", "_page_behaviour"),
+             ("Installation", "_page_install"), ("Game History", "_page_history"), ("About", "_page_about"))
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("root")
+        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
+        self.setWindowTitle(APP_NAME)
+        self.setWindowIcon(app_icon())
+        self.resize(1000, 690)
+        self.setMinimumSize(900, 600)
+        self.s = load_settings()
+        self.br = Bridge()
+        self.br.progress.connect(self._on_progress)
+        self.br.finished.connect(self._on_finished)
+        self.busy = False
+        self._risen = False
+        try:
+            _st = get_offsets(allow_network=False)
+            self.zs_build = get_zstrap_build() if _st is not None else ZSTRAP_FALLBACK_BUILD
+        except Exception:
+            self.zs_build = ZSTRAP_FALLBACK_BUILD
+
+        self.bg = GradientBG(self)
+        self.bg.lower()
+        self._build_shell()
+        self.setStyleSheet(QSS)
+        self.build_ready.connect(self._on_build)
+
+        self.live_t = QTimer(self)
+        self.live_t.timeout.connect(self._refresh_live)
+        self.live_t.start(1500)
+        self._refresh_live()
+
+        self.overlay = None
+        self._ov_visible = True
+        self._ov_pid = 0
+        self._ov_injected_pid = 0
+        self._ov_no_auto = 0
+        self._welcomed = False
+        self._launched_hidden = False
+        self.ov_t = QTimer(self)
+        self.ov_t.timeout.connect(self._overlay_tick)
+        self.ov_t.start(800)
+
+        self.setWindowOpacity(0.0)
+        self._fade = QPropertyAnimation(self, b"windowOpacity", self)
+        self._fade.setDuration(320)
+        self._fade.setEasingCurve(QEasingCurve.OutCubic)
+        self._fade.setStartValue(0.0)
+        self._fade.setEndValue(1.0)
+
+    # ---------------- shell
+    def _build_shell(self):
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(1, 1, 1, 1)
+        outer.setSpacing(0)
+
+        self.topbar = TitleBar(self)
+        outer.addWidget(self.topbar)
+
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+
+        side = QFrame()
+        side.setObjectName("sidebar")
+        side.setFixedWidth(212)
+        sv = QVBoxLayout(side)
+        sv.setContentsMargins(10, 14, 10, 12)
+        sv.setSpacing(8)
+
+        cap = QLabel("MENU")
+        cap.setObjectName("menucap")
+        sv.addWidget(cap)
+
+        self.nav = QListWidget()
+        self.nav.setObjectName("nav")
+        self.stack = AnimatedStack()
+        for glyph, (name, meth) in zip(self.GLYPHS, self.PAGES):
+            self.nav.addItem(QListWidgetItem("%s    %s" % (glyph, name)))
+            self.stack.addWidget(getattr(self, meth)())
+        self.nav.currentRowChanged.connect(self._on_nav)
+        self.nav.setCurrentRow(1)
+        sv.addWidget(self.nav, 1)
+
+        self.live_lbl = QLabel("")
+        self.live_lbl.setWordWrap(True)
+        self.live_lbl.setStyleSheet("color:#7d7d86;font-size:11px;")
+        sv.addWidget(self.live_lbl)
+
+        body.addWidget(side)
+        body.addWidget(self.stack, 1)
+        outer.addLayout(body, 1)
+
+        bar = QFrame()
+        bar.setObjectName("bottombar")
+        bl = QHBoxLayout(bar)
+        bl.setContentsMargins(16, 10, 16, 10)
+        bl.setSpacing(8)
+        self.status = QLabel("")
+        self.status.setObjectName("sub")
+        bl.addWidget(self.status, 1)
+        b_save = QPushButton("Save")
+        b_save.clicked.connect(self.save)
+        b_launch = QPushButton("Launch Roblox")
+        b_launch.setObjectName("primary")
+        b_launch.setMinimumWidth(150)
+        b_launch.clicked.connect(self.launch)
+        for b in (b_save, b_launch):
+            bl.addWidget(b)
+        grip = QSizeGrip(bar)
+        grip.setFixedSize(14, 14)
+        bl.addWidget(grip, 0, Qt.AlignBottom | Qt.AlignRight)
+        outer.addWidget(bar)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if not self._welcomed:
+            self._welcomed = True
+            self.welcome = WelcomeOverlay(self, APP_VER)
+            self.welcome.setGeometry(self.rect())
+            self.welcome.raise_()
+        if self._risen:
+            return
+        self._risen = True
+        end = self.pos()
+        self.move(end.x(), end.y() + 28)              # rise from below, fade in
+        self._rise = QPropertyAnimation(self, b"pos", self)
+        self._rise.setDuration(340)
+        self._rise.setEasingCurve(QEasingCurve.OutCubic)
+        self._rise.setStartValue(self.pos())
+        self._rise.setEndValue(end)
+        self._rise.start()
+        self._fade.start()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.bg.setGeometry(self.rect())
+        if getattr(self, "welcome", None) is not None and self.welcome.isVisible():
+            self.welcome.setGeometry(self.rect())
+
+    # ---------------- overlay over Roblox
+    def _ensure_overlay(self):
+        if self.overlay is not None:
+            return self.overlay
+        self.overlay = RobloxOverlay(
+            self._ov_uninject, self._ov_reinject, self._ov_open, self._ov_hide,
+            on_spoof=self._ov_set_spoof, spoof=self.s.get("overlay_spoof", False),
+            on_auto=self._ov_set_auto, on_repeat=self._ov_set_repeat,
+            auto=self.s.get("overlay_auto_inject", True),
+            repeat=self.s.get("overlay_repeat_inject", True))
+        return self.overlay
+
+    def _ov_set_auto(self, on):
+        self.s["overlay_auto_inject"] = bool(on)
+        save_settings(self.s)
+
+    def _ov_set_repeat(self, on):
+        self.s["overlay_repeat_inject"] = bool(on)
+        save_settings(self.s)
+
+    def _ov_set_spoof(self, on):
+        self.s["overlay_spoof"] = bool(on)
+        save_settings(self.s)
+        if self.overlay is not None:
+            self.overlay.set_spoof(bool(on))
+
+    def _ov_uninject(self):
+        res = revert_live()
+        self._ov_no_auto = self._ov_pid          # user asked for it: don't auto re-inject this client
+        self._ov_injected_pid = 0
+        self.br.finished.emit(True, "Uninjected - %d flag(s) restored." % res.get("restored", 0))
+
+    def _ov_reinject(self):
+        pid = find_roblox_pid()
+        if not pid:
+            return
+        flags = build_flags(self.s) if (self.t_flags.isChecked() if hasattr(self, "t_flags") else True) else {}
+        if not flags:
+            return
+        self._ov_no_auto = 0
+        start_live_injector(pid, flags, repeat=self.s.get("overlay_repeat_inject", True))
+        self._ov_injected_pid = pid
+        self._ov_visible = True
+        self.br.finished.emit(True, "Re-injected %d flag(s)." % len(flags))
+
+    def _ov_open(self):
+        self._launched_hidden = False
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def _ov_hide(self):
+        self._ov_visible = False
+        if self.overlay is not None:
+            self.overlay.hide()
+        if hasattr(self, "t_ov"):
+            self.t_ov.blockSignals(True)
+            self.t_ov.setChecked(False)
+            self.t_ov.blockSignals(False)
+        self.status.setText("Overlay hidden. Toggle it again from Behaviour.")
+
+    def _ov_toggle(self, on):
+        self._ov_visible = bool(on)
+        if not on and self.overlay is not None:
+            self.overlay.hide()
+        elif on:
+            self._overlay_tick()
+
+    def closeEvent(self, e):
+        self.ov_t.stop()
+        if self.overlay is not None:
+            self.overlay.close()
+        super().closeEvent(e)
+        QApplication.quit()
+
+    def _overlay_tick(self):
+        pid = find_roblox_pid()
+        self._ov_pid = pid
+        ov = self.overlay
+        if not pid:
+            self._ov_injected_pid = 0
+            self._ov_no_auto = 0
+            if ov is not None and ov.isVisible():
+                ov.hide()
+            if self._launched_hidden and not self.isVisible():
+                QApplication.quit()                  # Roblox closed while Zstrap sat in the tray
+            return
+        ov = self._ensure_overlay()
+        self.ov_t.start(random.randint(700, 1300))          # jittered poll, no fixed cadence
+        if self.s.get("overlay_spoof", False) and not ov._spoof:
+            ov.set_spoof(True)
+        st = get_live_status()
+        stage = st.get("stage", "idle")
+        # auto-inject: first sight of a client with no flags applied yet
+        if (self.s.get("overlay_auto_inject", True) and pid != self._ov_injected_pid
+                and pid != self._ov_no_auto
+                and not originals_count(pid) and stage in ("idle", "ended", "reverted", "timeout")):
+            flags = build_flags(self.s) if (self.t_flags.isChecked() if hasattr(self, "t_flags") else True) else {}
+            if flags:
+                start_live_injector(pid, flags, repeat=self.s.get("overlay_repeat_inject", True))
+                self._ov_injected_pid = pid
+                stage = "waiting"
+        if stage == "active":
+            ov.set_state("Injected - %d flag(s)" % st.get("written", 0), True)
+        elif stage == "waiting":
+            ov.set_state("Waiting for client...", True)
+        elif stage == "mismatch":
+            ov.set_state("Offsets mismatch - not injected", False)
+        elif stage == "reverted":
+            ov.set_state("Uninjected - originals restored", False)
+        elif originals_count(pid):
+            ov.set_state("Injected - %d flag(s)" % originals_count(pid), True)
+        else:
+            ov.set_state("Roblox detected - not injected", False)
+        if not self._ov_visible:
+            return
+        if not ov._pinned:
+            rc = roblox_window_rect(find_roblox_pids())
+            if rc:
+                left, top, right, bottom = rc
+                x = right - ov.width() - 24
+                y = top + 24
+                ov.move(max(left, x), max(top, y))
+        if not ov.isVisible():
+            ov.show()
+        ov.raise_()
+        if _IS_WIN and _u32:
+            try:
+                _u32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                              ctypes.c_int, ctypes.c_int, wintypes.UINT]
+                _u32.SetWindowPos.restype = wintypes.BOOL
+                _u32.SetWindowPos(int(ov.winId()), wintypes.HWND(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+            except Exception:
+                pass
+
+    def _refresh_live(self):
+        try:
+            st = get_live_status()
+        except Exception:
+            return
+        stage, msg = st.get("stage", "idle"), st.get("message", "")
+        if stage == "active":
+            self.live_lbl.setText("\u25cf  live offsets: %s" % (st.get("running") or "active"))
+            self.live_lbl.setStyleSheet("color:#e11d2e;font-size:11px;")
+        elif stage in ("mismatch", "no_offsets", "timeout", "unavailable"):
+            self.live_lbl.setText("\u25cf  live offsets off - JSON only")
+            self.live_lbl.setStyleSheet("color:#8a8a92;font-size:11px;")
+        elif stage == "waiting":
+            self.live_lbl.setText("\u25cf  waiting for Roblox...")
+            self.live_lbl.setStyleSheet("color:#c9a227;font-size:11px;")
+        else:
+            self.live_lbl.setText("")
+        if msg:
+            self.live_lbl.setToolTip(msg)
+
+    def _on_nav(self, i):
+        if i < 0:
+            return
+        self.stack.setCurrentIndex(i)
+        if self.PAGES[i][0] == "Game History":
+            self._load_history()
+
+    # ---------------- pages
+    def _scroll_page(self, header):
+        inner = QWidget()
+        inner.setObjectName("pageInner")
+        lay = QVBoxLayout(inner)
+        lay.setContentsMargins(32, 24, 32, 24)
+        lay.setSpacing(12)
+        lay.addLayout(header)
+        lay.addSpacing(6)
+        sc = QScrollArea()
+        sc.setObjectName("pageScroll")
+        sc.setWidgetResizable(True)
+        sc.setFrameShape(QFrame.NoFrame)
+        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        sc.setWidget(inner)
+        return sc, lay
+
+    def _page_mods(self):
+        w, lay = self._scroll_page(page_header("Mods", "Files placed in the Modifications folder are copied over the Roblox client every time you launch. Removing a file restores the original."))
+        open_btn = QPushButton("Open")
+        open_btn.clicked.connect(self.open_mods)
+        lay.addWidget(card("Open Mods Folder", "Keep the same folder layout as the Roblox install (e.g. content/sounds/ouch.ogg).", open_btn))
+        self.t_mods = Toggle()
+        self.t_mods.setChecked(self.s["apply_mods"])
+        lay.addWidget(card("Apply mods on launch", "Copy everything from the Modifications folder into the client.", self.t_mods))
+        self.c_emoji = QComboBox()
+        self.emoji_keys = ["default"] + list(EMOJI_PRESETS)
+        self.c_emoji.addItems(["Default", "Catmoji", "Windows 11", "Windows 10", "Windows 8.1"])
+        self.c_emoji.setCurrentIndex(self.emoji_keys.index(self.s["emoji"]) if self.s["emoji"] in self.emoji_keys else 0)
+        lay.addWidget(card("Emoji font", "Downloaded once from GitHub and verified by checksum.", self.c_emoji))
+        fbox = QWidget()
+        fl = QHBoxLayout(fbox)
+        fl.setContentsMargins(0, 0, 0, 0)
+        b_font = QPushButton("Choose font...")
+        b_font.clicked.connect(self.font_choose)
+        b_fontx = QPushButton("Remove")
+        b_fontx.setObjectName("danger")
+        b_fontx.clicked.connect(self.font_remove)
+        fl.addWidget(b_font)
+        fl.addWidget(b_fontx)
+        lay.addWidget(card("Custom font", "Use any .ttf / .otf as the Roblox UI font.", fbox))
+        self.mods_info = QLabel("")
+        self.mods_info.setObjectName("sub")
+        lay.addWidget(self.mods_info)
+        self._refresh_mods()
+        lay.addStretch(1)
+        return w
+
+    def _page_flags(self):
+        w, lay = self._scroll_page(page_header("FastFlags", "FFlags are injected live into the Roblox offsets the moment you add, edit or remove one while the client is running - and on launch through the live injector. No ClientAppSettings.json is written."))
+        row = QHBoxLayout()
+        self.f_search = QLineEdit()
+        self.f_search.setPlaceholderText("Search flags...")
+        self.f_search.textChanged.connect(self._filter_flags)
+        row.addWidget(self.f_search, 1)
+        for text, fn in (("Import JSON", self.flags_import), ("Export JSON", self.flags_export)):
+            b = QPushButton(text)
+            b.clicked.connect(fn)
+            row.addWidget(b)
+        lay.addLayout(row)
+        self.tbl = QTableWidget(0, 2)
+        self.tbl.setHorizontalHeaderLabels(["Flag", "Value"])
+        self.tbl.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.tbl.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.tbl.verticalHeader().setVisible(False)
+        self.tbl.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.tbl.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed)
+        lay.addWidget(self.tbl, 1)
+        add = QHBoxLayout()
+        self.f_name = QLineEdit()
+        self.f_name.setPlaceholderText("Flag name  (e.g. DFIntTaskSchedulerTargetFps)")
+        self.f_val = QLineEdit()
+        self.f_val.setPlaceholderText("Value")
+        self.f_val.setFixedWidth(160)
+        b_add = QPushButton("Add")
+        b_add.setObjectName("primary")
+        b_add.clicked.connect(self.flag_add)
+        self.f_val.returnPressed.connect(self.flag_add)
+        b_del = QPushButton("Delete selected")
+        b_del.setObjectName("danger")
+        b_del.clicked.connect(self.flag_delete)
+        for x in (self.f_name, self.f_val, b_add, b_del):
+            add.addWidget(x, 1 if x is self.f_name else 0)
+        lay.addLayout(add)
+        self._load_table()
+        self.tbl.itemChanged.connect(lambda _it: self._auto_apply())
+        return w
+
+    def _page_graphics(self):
+        w, lay = self._scroll_page(page_header("Appearance", "Graphics presets that are turned into FastFlags on launch (subject to Roblox's flag allow-list). Custom flags on the FastFlags tab override these."))
+        self.c_tex = QComboBox()
+        self.c_tex.addItems(["Default", "Level 3 (Highest)", "Level 2", "Level 1", "Level 0 (Lowest)"])
+        tq = self.s["texture_quality"]
+        self.c_tex.setCurrentIndex(0 if tq == "default" else 4 - int(tq))
+        lay.addWidget(card("Texture quality", "Override the in-game texture quality level, from 3 down to 0.", self.c_tex))
+        self.sp_fps = QSpinBox()
+        self.sp_fps.setRange(0, 1000)
+        self.sp_fps.setSpecialValueText("Default")
+        self.sp_fps.setValue(int(self.s["fps_limit"]))
+        lay.addWidget(card("FPS limit", "Target frame rate (0 keeps Roblox's default).", self.sp_fps))
+        self.c_rend = QComboBox()
+        self.c_rend.addItems(["Default", "Direct3D 11", "Vulkan"])
+        self.c_rend.setCurrentIndex({"default": 0, "d3d11": 1, "vulkan": 2}.get(self.s["renderer"], 0))
+        lay.addWidget(card("Rendering mode", "Preferred graphics API.", self.c_rend))
+        self.c_msaa = QComboBox()
+        self.c_msaa.addItems(["Default", "1x", "2x", "4x"])
+        self.c_msaa.setCurrentIndex({"default": 0, "1": 1, "2": 2, "4": 3}.get(str(self.s["msaa"]), 0))
+        lay.addWidget(card("Anti-aliasing (MSAA)", "Force a multisample count.", self.c_msaa))
+        self.t_dpi = Toggle()
+        self.t_dpi.setChecked(self.s["disable_dpi_scale"])
+        lay.addWidget(card("Disable DPI scaling", "Stops Windows display scaling from resizing the Roblox window.", self.t_dpi))
+        lay.addStretch(1)
+        return w
+
+    def _page_integrations(self):
+        w, lay = self._scroll_page(page_header("Integrations", "Activity tracking reads the Roblox log to know which game you are in. It powers Discord Rich Presence and Game History."))
+        self.t_act = Toggle()
+        self.t_act.setChecked(self.s["enable_activity"])
+        lay.addWidget(card("Enable activity tracking", "Starts a small background process while Roblox is running.", self.t_act))
+        self.t_rpc = Toggle()
+        self.t_rpc.setChecked(self.s["discord_rpc"])
+        lay.addWidget(card("Discord Rich Presence", "Needs  pip install pypresence  and a Discord Application ID.", self.t_rpc))
+        self.e_cid = QLineEdit(self.s["discord_client_id"])
+        self.e_cid.setPlaceholderText("Discord Application ID")
+        self.e_cid.setFixedWidth(220)
+        lay.addWidget(card("Application ID", "Create an app at discord.com/developers so the status shows your own name.", self.e_cid))
+        self.t_btn = Toggle()
+        self.t_btn.setChecked(not self.s["hide_rpc_buttons"])
+        lay.addWidget(card("Show join / game page buttons", "Adds buttons to your presence (off by default).", self.t_btn))
+        lay.addWidget(QLabel("Custom integrations (programs started together with Roblox)"))
+        self.itbl = QTableWidget(0, 3)
+        self.itbl.setHorizontalHeaderLabels(["Name", "Program", "Close with Roblox"])
+        self.itbl.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.itbl.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.itbl.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.itbl.verticalHeader().setVisible(False)
+        self.itbl.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.itbl.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.itbl.setFixedHeight(120)
+        lay.addWidget(self.itbl)
+        row = QHBoxLayout()
+        b_add = QPushButton("Add program...")
+        b_add.clicked.connect(self.integration_add)
+        b_del = QPushButton("Remove selected")
+        b_del.setObjectName("danger")
+        b_del.clicked.connect(self.integration_remove)
+        row.addWidget(b_add)
+        row.addWidget(b_del)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self.integrations = [dict(i) for i in self.s["integrations"] if isinstance(i, dict)]
+        self._load_integrations()
+        lay.addStretch(1)
+        return w
+
+    def _page_behaviour(self):
+        w, lay = self._scroll_page(page_header("Behaviour", "How Zstrap starts Roblox."))
+        self.t_flags = Toggle()
+        self.t_flags.setChecked(self.s["apply_flags"])
+        lay.addWidget(card("Manage FastFlags", "Flags are injected straight into the running client's offsets by the live injector - no ClientAppSettings.json, no extra apply step.", self.t_flags))
+        self.t_live = Toggle()
+        self.t_live.setChecked(self.s.get("live_inject", True))
+        lay.addWidget(card("Live inject FastFlags into Roblox offsets",
+                           "Writes your flags straight into the running client's flag table. Only runs on the exact build the offsets were dumped from, and only into pages that are already writable - a mismatch stays JSON-only instead of crashing the client.",
+                           self.t_live))
+        self.t_ov = Toggle()
+        self.t_ov.setChecked(True)
+        self.t_ov.toggled.connect(self._ov_toggle)
+        lay.addWidget(card("Show overlay over Roblox",
+                           "A small bar appears on top of the game while Roblox is detected, with Inject and Uninject buttons and the gear menu.",
+                           self.t_ov))
+        self.t_spoof = Toggle()
+        self.t_spoof.setChecked(self.s.get("overlay_spoof", False))
+        self.t_spoof.toggled.connect(self._ov_set_spoof)
+        lay.addWidget(card("Overlay spoof mode",
+                           "Hides the overlay from screen shares, recordings and screenshots (WDA_EXCLUDEFROMCAPTURE). You still see it on your own screen. Also in the gear menu.",
+                           self.t_spoof))
+        self.t_close = Toggle()
+        self.t_close.setChecked(self.s["close_on_launch"])
+        lay.addWidget(card("Close menu after launching", "", self.t_close))
+        self.t_def = Toggle()
+        self.t_def.setChecked(self.s["default_launcher"])
+        lay.addWidget(card("Use Zstrap as the Roblox launcher", "Links from roblox.com open through Zstrap (this user only, no admin needed). Turn off to restore the previous handler.", self.t_def))
+        lay.addStretch(1)
+        return w
+
+    def _page_install(self):
+        w, lay = self._scroll_page(page_header("Installation", "Zstrap downloads and manages its own copy of Roblox, separate from the official install."))
+        self.r_latest = QRadioButton("Always use the latest public version")
+        self.r_zstrap = QRadioButton("Zstrap Modified - our own build, matched to Zstrap offsets")
+        self.r_custom = QRadioButton("Use a specific version")
+        g = QButtonGroup(self)
+        for r in (self.r_latest, self.r_zstrap, self.r_custom):
+            g.addButton(r)
+        mode = self.s.get("version_mode", "latest")
+        (self.r_zstrap if mode == "zstrap" else self.r_custom if mode == "custom" else self.r_latest).setChecked(True)
+        self.zs_lbl = QLabel(self.zs_build)
+        self.zs_lbl.setObjectName("sub")
+        self.zs_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        b_ref = QPushButton("Refresh")
+        b_ref.setFixedWidth(90)
+        b_ref.clicked.connect(self.refresh_build)
+        zrow = QWidget()
+        zl = QHBoxLayout(zrow)
+        zl.setContentsMargins(0, 0, 0, 0)
+        zl.addWidget(self.zs_lbl, 1)
+        zl.addWidget(b_ref)
+        lay.addWidget(card("Zstrap Modified build",
+                           "Pinned to the build the offsets were dumped from. Live FastFlag injection only lands on this exact version.",
+                           zrow))
+        lay.addWidget(self.r_latest)
+        lay.addWidget(self.r_zstrap)
+        row = QHBoxLayout()
+        row.addWidget(self.r_custom)
+        self.e_ver = QLineEdit(self.s["custom_version"])
+        self.e_ver.setPlaceholderText("version-xxxxxxxxxxxxxxxx")
+        row.addWidget(self.e_ver, 1)
+        lay.addLayout(row)
+        self.e_chan = QLineEdit(self.s["channel"])
+        self.e_chan.setFixedWidth(180)
+        lay.addWidget(card("Deployment channel", "Leave on production unless you know you need another one. Unknown channels fall back to production.", self.e_chan))
+        self.bar = QProgressBar()
+        self.bar.setValue(0)
+        self.inst_lbl = QLabel("")
+        self.inst_lbl.setObjectName("sub")
+        b_inst = QPushButton("Download / Update now")
+        b_inst.setObjectName("primary")
+        b_inst.clicked.connect(self.install_now)
+        lay.addWidget(card("Install location", APP_DIR + "\\Versions"))
+        lay.addWidget(self.inst_lbl)
+        lay.addWidget(self.bar)
+        lay.addWidget(b_inst)
+        self.vlist = QListWidget()
+        self.vlist.setFixedHeight(110)
+        lay.addWidget(self.vlist)
+        b_rm = QPushButton("Delete selected version")
+        b_rm.setObjectName("danger")
+        b_rm.clicked.connect(self.remove_version)
+        lay.addWidget(b_rm)
+        self._refresh_versions()
+        lay.addStretch(1)
+        return w
+
+    def _page_history(self):
+        w, lay = self._scroll_page(page_header("Game History", "Games you joined while activity tracking was on."))
+        self.htbl = QTableWidget(0, 4)
+        self.htbl.setHorizontalHeaderLabels(["Game", "Creator", "Joined", "Time played"])
+        self.htbl.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.htbl.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.htbl.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.htbl.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        self.htbl.verticalHeader().setVisible(False)
+        self.htbl.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.htbl.setSelectionBehavior(QAbstractItemView.SelectRows)
+        lay.addWidget(self.htbl, 1)
+        row = QHBoxLayout()
+        b_ref = QPushButton("Refresh")
+        b_ref.clicked.connect(self._load_history)
+        b_clr = QPushButton("Clear history")
+        b_clr.setObjectName("danger")
+        b_clr.clicked.connect(self.history_clear)
+        row.addWidget(b_ref)
+        row.addWidget(b_clr)
+        row.addStretch(1)
+        lay.addLayout(row)
+        return w
+
+    def _page_about(self):
+        w, lay = self._scroll_page(page_header("About", "%s %s - standalone Roblox launcher and live FastFlag injector." % (APP_NAME, APP_VER)))
+        lay.addWidget(card("Data folder", APP_DIR))
+        b = QPushButton("Open")
+        b.clicked.connect(lambda: open_path(APP_DIR))
+        lay.addWidget(card("Open data folder", "Logs: strap.log", b))
+        lay.addWidget(card("Built with", "Python and PySide6. License and credits: see LICENSE in the repository."))
+        lay.addStretch(1)
+        return w
+
+    # ---------------- helpers
+    def _refresh_mods(self):
+        n = sum(len(f) for _r, _d, f in os.walk(MODS_DIR))
+        self.mods_info.setText("%d file(s) in the Modifications folder." % n)
+
+    def open_mods(self):
+        os.makedirs(MODS_DIR, exist_ok=True)
+        open_path(MODS_DIR)
+
+    def font_choose(self):
+        p, _ = QFileDialog.getOpenFileName(self, "Choose font", "", "Fonts (*.ttf *.otf)")
+        if not p:
+            return
+        try:
+            os.makedirs(os.path.dirname(CUSTOM_FONT), exist_ok=True)
+            _clear_ro(CUSTOM_FONT)
+            shutil.copyfile(p, CUSTOM_FONT)
+            self.status.setText("Custom font set - applies on next launch.")
+            self._refresh_mods()
+        except OSError as e:
+            QMessageBox.warning(self, APP_NAME, "Could not copy the font: %s" % e)
+
+    def font_remove(self):
+        try:
+            if os.path.isfile(CUSTOM_FONT):
+                _clear_ro(CUSTOM_FONT)
+                os.remove(CUSTOM_FONT)
+            self.status.setText("Custom font removed - the original is restored on next launch.")
+            self._refresh_mods()
+        except OSError as e:
+            QMessageBox.warning(self, APP_NAME, str(e))
+
+    def _load_table(self):
+        self.tbl.blockSignals(True)
+        self.tbl.setRowCount(0)
+        for k, v in sorted(self.s["flags"].items()):
+            self._add_row(k, str(v))
+        self.tbl.blockSignals(False)
+
+    def _auto_apply(self):
+        """Every flag edit is saved and, if Roblox is up, injected right now."""
+        if not hasattr(self, "tbl") or not hasattr(self, "t_live"):
+            return
+        self.s["flags"] = self._table_flags()
+        save_settings(self.s)
+        if not self.t_flags.isChecked():
+            return
+        flags = build_flags(self.s)
+        pid = find_roblox_pid()
+        if pid and flags:
+            start_live_injector(pid, flags, repeat=self.s.get("overlay_repeat_inject", True))
+            self._ov_no_auto = 0
+            self._ov_injected_pid = pid
+            self.status.setText("Flags saved - injecting %d flag(s) into Roblox..." % len(flags))
+            self._ov_visible = True
+        elif flags:
+            self.status.setText("Flags saved - will inject when Roblox launches.")
+
+    def _add_row(self, k, v):
+        r = self.tbl.rowCount()
+        self.tbl.insertRow(r)
+        a = QTableWidgetItem(k)
+        a.setFlags(a.flags() & ~Qt.ItemIsEditable)
+        self.tbl.setItem(r, 0, a)
+        self.tbl.setItem(r, 1, QTableWidgetItem(v))
+
+    def _filter_flags(self, text):
+        t = text.lower()
+        for r in range(self.tbl.rowCount()):
+            self.tbl.setRowHidden(r, t not in self.tbl.item(r, 0).text().lower())
+
+    def flag_add(self):
+        k, v = self.f_name.text().strip(), self.f_val.text().strip()
+        if not k or not v:
+            return
+        if not re.fullmatch(r"[A-Za-z0-9_.]+", k):
+            QMessageBox.warning(self, APP_NAME, "Flag names may only contain letters, digits, _ and .")
+            return
+        for r in range(self.tbl.rowCount()):
+            if self.tbl.item(r, 0).text() == k:
+                self.tbl.item(r, 1).setText(v)
+                break
+        else:
+            self._add_row(k, v)
+        self.f_name.clear()
+        self.f_val.clear()
+        self._auto_apply()
+
+    def flag_delete(self):
+        for r in sorted({i.row() for i in self.tbl.selectedIndexes()}, reverse=True):
+            self.tbl.removeRow(r)
+        self._auto_apply()
+
+    def _table_flags(self):
+        return {self.tbl.item(r, 0).text(): self.tbl.item(r, 1).text().strip()
+                for r in range(self.tbl.rowCount()) if self.tbl.item(r, 1).text().strip()}
+
+    def flags_import(self):
+        p, _ = QFileDialog.getOpenFileName(self, "Import FastFlags", "", "JSON (*.json)")
+        if not p:
+            return
+        try:
+            with open(p, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            assert isinstance(data, dict)
+        except Exception as e:
+            QMessageBox.warning(self, APP_NAME, "Not a valid flag JSON: %s" % e)
+            return
+        cur = self._table_flags()
+        cur.update({str(k): str(v) for k, v in data.items()})
+        self.s["flags"] = cur
+        self._load_table()
+        self._auto_apply()
+
+    def flags_export(self):
+        p, _ = QFileDialog.getSaveFileName(self, "Export FastFlags", "ClientAppSettings.json", "JSON (*.json)")
+        if p:
+            with open(p, "w", encoding="utf-8") as fh:
+                json.dump({k: infer_value(v) for k, v in self._table_flags().items()}, fh, indent=2)
+
+    # integrations
+    def _load_integrations(self):
+        self.itbl.setRowCount(0)
+        for it in self.integrations:
+            r = self.itbl.rowCount()
+            self.itbl.insertRow(r)
+            self.itbl.setItem(r, 0, QTableWidgetItem(it.get("name", "")))
+            self.itbl.setItem(r, 1, QTableWidgetItem(it.get("location", "")))
+            self.itbl.setItem(r, 2, QTableWidgetItem("Yes" if it.get("autoclose") else "No"))
+
+    def integration_add(self):
+        p, _ = QFileDialog.getOpenFileName(self, "Choose program", "", "Programs (*.exe *.bat *.cmd *.lnk);;All files (*)")
+        if not p:
+            return
+        close = QMessageBox.question(self, APP_NAME, "Close this program when Roblox closes?") == QMessageBox.Yes
+        self.integrations.append({"name": os.path.splitext(os.path.basename(p))[0], "location": p, "args": "", "autoclose": close})
+        self._load_integrations()
+
+    def integration_remove(self):
+        for r in sorted({i.row() for i in self.itbl.selectedIndexes()}, reverse=True):
+            del self.integrations[r]
+        self._load_integrations()
+
+    # history
+    def _load_history(self):
+        h = load_history()
+        self.htbl.setRowCount(0)
+        for e in h:
+            r = self.htbl.rowCount()
+            self.htbl.insertRow(r)
+            joined = datetime.datetime.fromtimestamp(e.get("joined", 0)).strftime("%Y-%m-%d %H:%M") if e.get("joined") else ""
+            mins = max(0, (e.get("left", 0) - e.get("joined", 0)) // 60)
+            kind = "" if e.get("server_type", "public") == "public" else "  (%s)" % e["server_type"]
+            for c, v in enumerate((e.get("name", "") + kind, e.get("creator", ""), joined, "%d min" % mins)):
+                self.htbl.setItem(r, c, QTableWidgetItem(v))
+
+    def history_clear(self):
+        if QMessageBox.question(self, APP_NAME, "Clear the game history?") == QMessageBox.Yes:
+            try:
+                _write_json(HISTORY_FILE, [])
+            except OSError:
+                pass
+            self._load_history()
+
+    def _collect(self):
+        s = self.s
+        s["flags"] = self._table_flags()
+        idx = self.c_tex.currentIndex()
+        s["texture_quality"] = "default" if idx == 0 else str(4 - idx)
+        s["fps_limit"] = self.sp_fps.value()
+        s["renderer"] = ["default", "d3d11", "vulkan"][self.c_rend.currentIndex()]
+        s["msaa"] = ["default", "1", "2", "4"][self.c_msaa.currentIndex()]
+        s["disable_dpi_scale"] = self.t_dpi.isChecked()
+        s["emoji"] = self.emoji_keys[self.c_emoji.currentIndex()]
+        s["apply_flags"] = self.t_flags.isChecked()
+        s["apply_mods"] = self.t_mods.isChecked()
+        s["close_on_launch"] = self.t_close.isChecked()
+        s["enable_activity"] = self.t_act.isChecked()
+        s["discord_rpc"] = self.t_rpc.isChecked()
+        s["discord_client_id"] = re.sub(r"\D", "", self.e_cid.text())
+        s["hide_rpc_buttons"] = not self.t_btn.isChecked()
+        s["integrations"] = self.integrations
+        if self.r_zstrap.isChecked():
+            s["version_mode"] = "zstrap"
+        elif self.r_custom.isChecked():
+            s["version_mode"] = "custom"
+        else:
+            s["version_mode"] = "latest"
+        s["custom_version"] = self.e_ver.text().strip()
+        s["live_inject"] = self.t_live.isChecked()
+        s["overlay_spoof"] = self.t_spoof.isChecked()
+        chan = self.e_chan.text().strip().lower() or DEFAULT_CHANNEL
+        if not CHANNEL_RE.match(chan):
+            QMessageBox.warning(self, APP_NAME, "Channel may only contain letters, digits, - and _.")
+            return False
+        s["channel"] = chan
+        if s["version_mode"] == "custom" and not VER_RE.match(s["custom_version"]):
+            QMessageBox.warning(self, APP_NAME, "Version must look like version-0123456789abcdef.")
+            return False
+        want_def = self.t_def.isChecked()
+        if want_def != bool(s["default_launcher"]):
+            try:
+                set_default_launcher(s, want_def)
+                s["default_launcher"] = want_def
+            except Exception as e:
+                QMessageBox.warning(self, APP_NAME, "Could not change the launcher: %s" % e)
+                self.t_def.setChecked(bool(s["default_launcher"]))
+        return True
+
+    def refresh_build(self):
+        if not hasattr(self, "zs_lbl"):
+            return
+        self.zs_lbl.setText("Looking up the Zstrap build...")
+
+        def run():
+            try:
+                v = get_zstrap_build(force_refresh=True)
+            except Exception as e:
+                v = "lookup failed: %s" % e
+            self.build_ready.emit(v)
+
+        threading.Thread(target=run, daemon=True, name="ZstrapBuild").start()
+
+    def _on_build(self, v):
+        self.zs_build = v
+        if hasattr(self, "zs_lbl"):
+            self.zs_lbl.setText(v)
+
+    def save(self):
+        if self._collect():
+            save_settings(self.s)
+            self.status.setText("Saved.")
+
+    def _refresh_versions(self):
+        self.vlist.clear()
+        for v in installed_versions():
+            self.vlist.addItem(v + ("   (current)" if v == self.s.get("installed") else ""))
+
+    # ---------------- install / launch
+    def _on_progress(self, p, t):
+        self.bar.setValue(p)
+        self.inst_lbl.setText(t)
+        self.status.setText(t)
+
+    def _on_finished(self, ok, msg):
+        self.busy = False
+        self._refresh_versions()
+        self.status.setText(msg if msg else ("Done." if ok else "Failed."))
+        if ok and getattr(self, "_pending_hide", False):
+            self._pending_hide = False
+            self._launched_hidden = True
+            self._ov_visible = True
+            self.hide()                              # keep the process alive for the overlay
+            self._overlay_tick()
+        if not ok:
+            QMessageBox.warning(self, APP_NAME, msg)
+
+    def _worker(self, fn):
+        if self.busy:
+            return False
+        self.busy = True
+
+        def run():
+            try:
+                msg = fn()
+                self.br.finished.emit(True, msg or "")
+            except Exception as e:
+                log(traceback.format_exc())
+                self.br.finished.emit(False, str(e))
+        threading.Thread(target=run, daemon=True).start()
+        return True
+
+    def install_now(self):
+        if not self._collect():
+            return
+        save_settings(self.s)
+
+        def job():
+            mutex = NamedMutex("Bootstrapper")
+            mutex.acquire()
+            try:
+                err = init_connectivity()
+                if err:
+                    raise err
+                ver, _chan = resolve_target(self.s, None)
+                install_version(ver, lambda p, t: self.br.progress.emit(p, t))
+                self.s["installed"] = ver
+                save_settings(self.s)
+                return "Installed %s" % ver
+            finally:
+                mutex.release()
+        self._worker(job)
+
+    def remove_version(self):
+        it = self.vlist.currentItem()
+        if not it:
+            return
+        v = it.text().split()[0]
+        if version_in_use(v):
+            QMessageBox.warning(self, APP_NAME, "%s is currently running." % v)
+            return
+        if QMessageBox.question(self, APP_NAME, "Delete %s?" % v) == QMessageBox.Yes:
+            shutil.rmtree(version_dir(v), ignore_errors=True)
+            self._refresh_versions()
+
+    def launch(self):
+        if not self._collect():
+            return
+        save_settings(self.s)
+
+        def job():
+            prepare_and_launch(self.s, None, lambda p, t: self.br.progress.emit(p, t))
+            return "Roblox started."
+        if self._worker(job) and self.s["close_on_launch"]:
+            self._pending_hide = True

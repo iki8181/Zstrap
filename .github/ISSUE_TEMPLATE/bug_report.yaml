@@ -1,0 +1,62 @@
+name: Bug Report
+description: Report a problem you're having with Zstrap
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### Before you post
+        - Make sure you are on the latest version shown in the About page.
+        - Check the README limits section: live injection needs offsets matching the running build.
+        - Reports with a log tail and reproduction steps get fixed faster.
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: I have...
+      options:
+        - label: I checked the README and existing issues first.
+          required: true
+        - label: I am using the latest version of Zstrap.
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: Zstrap Version
+      description: "Shown in the title bar / About page, e.g. v2.12.0"
+      placeholder: "v2.12.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Live injection / Uninject
+        - Overlay / spoof mode
+        - Launching / installation
+        - FastFlags
+        - Mods / appearance
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem. Screenshots or a short clip help.
+    validations:
+      required: true
+  - type: textarea
+    id: repro-steps
+    attributes:
+      label: How do you reproduce it?
+      placeholder: |
+        1. Open Zstrap
+        2. Click on '...'
+        3. See error
+  - type: textarea
+    id: log
+    attributes:
+      label: Zstrap log
+      description: "Paste the last lines of %LOCALAPPDATA%\\ZXOStrap\\strap.log"
+      value: "N/A"
+      render: text

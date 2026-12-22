@@ -134,6 +134,7 @@ DEFAULTS = {
     "custom_version": "",
     "channel": DEFAULT_CHANNEL,
     "flags": {},
+    "preset": "",
     "texture_quality": "default",
     "fps_limit": 0,
     "renderer": "default",

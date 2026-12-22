@@ -78,6 +78,10 @@ from ..core.flags import (
     infer_value,
 )
 
+from ..core.presets import (
+    PRESETS,
+)
+
 from ..core.injector import (
     get_live_status,
     originals_count,
@@ -119,9 +123,10 @@ class Main(QWidget):
     build_ready = Signal(str)
     dumper_progress = Signal(int, str)
     dumper_done = Signal(object)
-    ICONS = ("puzzle", "flag", "palette", "plug", "sliders-horizontal", "zap", "download",
+    ICONS = ("puzzle", "flag", "layers", "palette", "plug", "sliders-horizontal", "zap", "download",
              "history", "database", "info")
-    PAGES = (("Mods", "_page_mods"), ("FastFlags", "_page_flags"), ("Appearance", "_page_graphics"),
+    PAGES = (("Mods", "_page_mods"), ("FastFlags", "_page_flags"), ("Presets", "_page_presets"),
+             ("Appearance", "_page_graphics"),
              ("Integrations", "_page_integrations"), ("Behaviour", "_page_behaviour"),
              ("Installation", "_page_install"), ("Game History", "_page_history"),
              ("Dumper", "_page_dumper"), ("About", "_page_about"))
@@ -518,6 +523,70 @@ class Main(QWidget):
         self._load_table()
         self.tbl.itemChanged.connect(lambda _it: self._auto_apply())
         return w
+
+    def _page_presets(self):
+        w, lay = self._scroll_page(page_header("Presets", "Curated FastFlag packs. Turn a preset on and its flags are merged into live injection and launch. Your own flags on the FastFlags tab override the preset."))
+        self.preset_toggles = {}
+        self.preset_tables = []
+        for p in PRESETS:
+            t = Toggle()
+            t.setChecked(self.s.get("preset", "") == p["id"])
+            t.toggled.connect(lambda on, pid=p["id"]: self._set_preset(pid, on))
+            pid = p["id"]
+            self.preset_toggles[pid] = t
+            box = QWidget()
+            bl = QVBoxLayout(box)
+            bl.setContentsMargins(0, 6, 0, 0)
+            bl.setSpacing(8)
+            cnt = QLabel("%d flags" % len(p["flags"]))
+            cnt.setObjectName("sub")
+            bl.addWidget(cnt)
+            tbl = QTableWidget(0, 2)
+            tbl.setHorizontalHeaderLabels(["Flag", "Value"])
+            tbl.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+            tbl.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+            tbl.verticalHeader().setVisible(False)
+            tbl.setEditTriggers(QAbstractItemView.NoEditTriggers)
+            tbl.setSelectionBehavior(QAbstractItemView.SelectRows)
+            tbl.setFixedHeight(340)
+            for k, v in p["flags"].items():
+                r = tbl.rowCount()
+                tbl.insertRow(r)
+                a = QTableWidgetItem(k)
+                b = QTableWidgetItem(str(v))
+                a.setFlags(a.flags() & ~Qt.ItemIsEditable)
+                b.setFlags(b.flags() & ~Qt.ItemIsEditable)
+                tbl.setItem(r, 0, a)
+                tbl.setItem(r, 1, b)
+            bl.addWidget(tbl)
+            self.preset_tables.append(tbl)
+            lay.addWidget(card(p["name"], p["desc"], t))
+            lay.addWidget(box)
+        self.p_search = QLineEdit()
+        self.p_search.setPlaceholderText("Filter preset flags...")
+        self.p_search.textChanged.connect(self._filter_preset)
+        lay.insertWidget(1, self.p_search)
+        lay.addStretch(1)
+        return w
+
+    def _filter_preset(self, text):
+        t = text.lower()
+        for tbl in self.preset_tables:
+            for r in range(tbl.rowCount()):
+                tbl.setRowHidden(r, t not in tbl.item(r, 0).text().lower())
+
+    def _set_preset(self, pid, on):
+        if on:
+            self.s["preset"] = pid
+            for other, t in self.preset_toggles.items():
+                if other != pid and t.isChecked():
+                    t.blockSignals(True)
+                    t.setChecked(False)
+                    t.blockSignals(False)
+        elif self.s.get("preset") == pid:
+            self.s["preset"] = ""
+        save_settings(self.s)
+        self._auto_apply()
 
     def _page_graphics(self):
         w, lay = self._scroll_page(page_header("Appearance", "Graphics presets that are turned into FastFlags on launch (subject to Roblox's flag allow-list). Custom flags on the FastFlags tab override these."))

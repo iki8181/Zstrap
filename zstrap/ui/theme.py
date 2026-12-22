@@ -155,15 +155,23 @@ class NavDelegate(QStyledItemDelegate):
 
 
 class GradientBG(QWidget):
-    """Flat dark backdrop. Colour stays out of the way of the content."""
+    """Dark base with a deep red wash toward the top, kept behind the content."""
 
     def paintEvent(self, _e):
         p = QPainter(self)
         w, h = self.width(), max(1, self.height())
-        g = QLinearGradient(0, 0, 0, h)
-        g.setColorAt(0.0, QColor("#101114"))
-        g.setColorAt(1.0, QColor("#0b0c0e"))
+        g = QLinearGradient(0, h, 0, 0)
+        g.setColorAt(0.00, QColor("#0b0c0e"))
+        g.setColorAt(0.34, QColor("#12070a"))
+        g.setColorAt(0.62, QColor("#2a070d"))
+        g.setColorAt(0.84, QColor("#4d0a14"))
+        g.setColorAt(1.00, QColor("#6b0e1a"))
         p.fillRect(self.rect(), g)
+        r = QRadialGradient(w * 0.62, -h * 0.08, max(w, h) * 0.85)
+        r.setColorAt(0.0, QColor(255, 66, 82, 44))
+        r.setColorAt(0.55, QColor(225, 29, 46, 14))
+        r.setColorAt(1.0, QColor(0, 0, 0, 0))
+        p.fillRect(self.rect(), r)
         p.end()
 
 

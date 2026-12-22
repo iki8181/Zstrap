@@ -5,13 +5,14 @@ __pycache__/
 .venv/
 venv/
 env/
+
+# Local build output (never commit)
 build/
 dist/
+build_nuitka/
+*.exe
 *.spec
-
-# PyInstaller / release output
-release/
-out/
+build_nuitka_log.txt
 
 # Local runtime files (never commit)
 settings.json

@@ -90,16 +90,6 @@ Replace `--menu` with a `roblox-player:` / `roblox:` URI or a `version-xxxxxxxxx
 
 ---
 
-## Offsets
-
-Live injection needs an offset map for the exact Roblox build. **No offset map, offsets header or offset endpoint is shipped in this repository.**
-
-Zstrap loads, in order: a local `offsets.hpp` (application folder, next to the resource folder, or `%LOCALAPPDATA%\ZXOStrap\offsets.hpp`) or `%LOCALAPPDATA%\ZXOStrap\offsets_cache.json`. Without one, launch and FastFlag editing still work, and live injection stays off.
-
-`zstrap/Resources/zxo_prefix_map.json` contains flag names only (clean name → prefixed name, no addresses, no version data).
-
----
-
 ## Limits
 
 - Live writes cover bool, int and float flags. String flags stay non-live.

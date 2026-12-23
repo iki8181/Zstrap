@@ -14,6 +14,8 @@ Zstrap is a Roblox launcher for Windows. It keeps its own copy of the client, la
 
 Download `Zstrap.exe` from [Releases](../../releases) and run it. Windows 10 or 11, 64-bit.
 
+The release executable is compiled with Nuitka (LTO, no docstrings or asserts) and carries runtime guards: debugger and reverse-engineering tool detection, a hidden-from-debugger thread, and SHA-256 checks on its bundled resources.
+
 ## From source
 
 Python 3.10 or newer.
@@ -31,7 +33,7 @@ Zstrap installs Roblox into its own folder instead of using the official install
 
 FastFlags are edited from the FastFlags page and applied live. The Presets tab carries three packs: Max FPS & Low Latency, HD Graphics for high-end PCs, and Desync. Toggle one on and your own flags on the FastFlags tab still take priority. The injector writes only bool, int and float values, and only into memory pages the client has already committed and marked writable. It checks the running build and the flag table layout before each pass, so a stale offset file is rejected instead of written to. A watchdog re-applies values the client resets, and Uninject restores the originals without closing Roblox.
 
-The overlay sits above the game window. It has Inject and Uninject buttons, auto-inject when Roblox is detected, a repeat toggle and a spoof mode that hides it from screen capture. The position can be dragged and pinned.
+The overlay sits above the game window. It has Inject and Uninject buttons, auto-inject when Roblox is detected, a repeat toggle and a spoof mode that hides it from screen capture. The position can be dragged and pinned. The minus button collapses it into a small badge; press Right Alt (or Right Ctrl + Right Shift) to bring it back.
 
 Game history and Discord Rich Presence read the Roblox log to know which experience is running. Both are optional.
 

@@ -38,8 +38,6 @@ def _flag_str(v):
 
 def build_flags(s):
     f = {"FFlagHandleAltEnterFullscreenManually": False}
-    for k, v in preset_flags(s.get("preset", "")).items():
-        f[str(k).strip()] = infer_value(v)
     tq = s.get("texture_quality", "default")
     if tq != "default":
         f["DFFlagTextureQualityOverrideEnabled"] = True

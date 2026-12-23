@@ -333,6 +333,14 @@ class Main(QWidget):
             self._overlay_tick()
 
     def closeEvent(self, e):
+        try:
+            if hasattr(self, "tbl"):
+                self.s["flags"] = self._table_flags()
+            if hasattr(self, "t_spoof"):
+                self.s["overlay_spoof"] = self.t_spoof.isChecked()
+            save_settings(self.s)
+        except Exception:
+            log(traceback.format_exc())
         self.ov_t.stop()
         if self.overlay is not None:
             self.overlay.close()
@@ -603,13 +611,17 @@ class Main(QWidget):
             self.ptbl.setRowHidden(r, t not in self.ptbl.item(r, 0).text().lower())
 
     def _set_preset(self, pid, on):
-        if on:
+        p = get_preset(pid)
+        if on and p:
             self.s["preset"] = pid
             for other, t in self.preset_toggles.items():
                 if other != pid and t.isChecked():
                     t.blockSignals(True)
                     t.setChecked(False)
                     t.blockSignals(False)
+            self.s["flags"] = dict(p["flags"])
+            if hasattr(self, "tbl"):
+                self._load_table()
         elif self.s.get("preset") == pid:
             self.s["preset"] = ""
         save_settings(self.s)

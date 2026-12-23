@@ -33,6 +33,16 @@ The overlay sits above the game window. It has Inject and Uninject buttons, auto
 
 Game history and Discord Rich Presence read the Roblox log to know which experience is running. Both are optional.
 
+## Presets
+
+One preset runs at a time. Turning one on copies its flags into the FastFlags tab, so you can edit or remove individual entries afterwards.
+
+| Preset | What it is for |
+|---|---|
+| Max FPS & Low Latency | Cuts render, particle, terrain and audio cost, caps the physics step, and tightens network timers. |
+| HD Graphics (High-End PC) | Unlocks full quality on strong GPUs: quality level 14, 4x MSAA, sharp texture bias, long grass and shadow distance, larger budgets. |
+| Desync | Keeps the character client-side and pushes updates out fast: low physics send rate, custom simulation radius, full replication sends, zero send latency, high replication frequency. |
+
 ## Offsets
 
 Live injection needs the flag table layout for the exact Roblox build. No offsets file is included in this repository.

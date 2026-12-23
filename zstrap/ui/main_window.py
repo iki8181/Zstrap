@@ -142,6 +142,15 @@ class Main(QWidget):
         self.resize(980, 660)
         self.setMinimumSize(860, 560)
         self.s = load_settings()
+        geo = self.s.get("window_geo")
+        if isinstance(geo, list) and len(geo) == 4:
+            try:
+                x, y, gw, gh = (int(v) for v in geo)
+                if gw >= 860 and gh >= 560:
+                    self.move(x, y)
+                    self.resize(gw, gh)
+            except (TypeError, ValueError):
+                pass
         self.br = Bridge()
         self.br.progress.connect(self._on_progress)
         self.br.finished.connect(self._on_finished)
@@ -267,6 +276,13 @@ class Main(QWidget):
             on_auto=self._ov_set_auto, on_repeat=self._ov_set_repeat,
             auto=self.s.get("overlay_auto_inject", True),
             repeat=self.s.get("overlay_repeat_inject", True))
+        pos = self.s.get("overlay_pos")
+        if isinstance(pos, list) and len(pos) == 2:
+            try:
+                self.overlay.move(int(pos[0]), int(pos[1]))
+                self.overlay._pinned = bool(self.s.get("overlay_pinned"))
+            except (TypeError, ValueError):
+                pass
         return self.overlay
 
     def _ov_set_auto(self, on):
@@ -332,13 +348,25 @@ class Main(QWidget):
         elif on:
             self._overlay_tick()
 
+    def _save_all(self):
+        if hasattr(self, "tbl"):
+            self.s["flags"] = self._table_flags()
+        if hasattr(self, "t_spoof"):
+            self.s["overlay_spoof"] = self.t_spoof.isChecked()
+        self.s["window_geo"] = [self.x(), self.y(), self.width(), self.height()]
+        ov = self.overlay
+        if ov is not None:
+            self.s["overlay_pos"] = [ov.x(), ov.y()]
+            self.s["overlay_pinned"] = bool(ov._pinned)
+        try:
+            self._collect(quiet=True)
+        except Exception:
+            log(traceback.format_exc())
+        save_settings(self.s)
+
     def closeEvent(self, e):
         try:
-            if hasattr(self, "tbl"):
-                self.s["flags"] = self._table_flags()
-            if hasattr(self, "t_spoof"):
-                self.s["overlay_spoof"] = self.t_spoof.isChecked()
-            save_settings(self.s)
+            self._save_all()
         except Exception:
             log(traceback.format_exc())
         self.ov_t.stop()
@@ -1157,7 +1185,7 @@ class Main(QWidget):
                 pass
             self._load_history()
 
-    def _collect(self):
+    def _collect(self, quiet=False):
         self._ensure_all_pages()
         s = self.s
         s["flags"] = self._table_flags()
@@ -1187,11 +1215,13 @@ class Main(QWidget):
         s["overlay_spoof"] = self.t_spoof.isChecked()
         chan = self.e_chan.text().strip().lower() or DEFAULT_CHANNEL
         if not CHANNEL_RE.match(chan):
-            QMessageBox.warning(self, APP_NAME, "Channel may only contain letters, digits, - and _.")
+            if not quiet:
+                QMessageBox.warning(self, APP_NAME, "Channel may only contain letters, digits, - and _.")
             return False
         s["channel"] = chan
         if s["version_mode"] == "custom" and not VER_RE.match(s["custom_version"]):
-            QMessageBox.warning(self, APP_NAME, "Version must look like version-0123456789abcdef.")
+            if not quiet:
+                QMessageBox.warning(self, APP_NAME, "Version must look like version-0123456789abcdef.")
             return False
         want_def = self.t_def.isChecked()
         if want_def != bool(s["default_launcher"]):
@@ -1199,7 +1229,8 @@ class Main(QWidget):
                 set_default_launcher(s, want_def)
                 s["default_launcher"] = want_def
             except Exception as e:
-                QMessageBox.warning(self, APP_NAME, "Could not change the launcher: %s" % e)
+                if not quiet:
+                    QMessageBox.warning(self, APP_NAME, "Could not change the launcher: %s" % e)
                 self.t_def.setChecked(bool(s["default_launcher"]))
         return True
 

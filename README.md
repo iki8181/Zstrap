@@ -14,7 +14,6 @@ Zstrap is a Roblox launcher for Windows. It keeps its own copy of the client, la
 
 Download `Zstrap.exe` from [Releases](../../releases) and run it. Windows 10 or 11, 64-bit.
 
-The release executable is compiled with Nuitka (LTO, no docstrings or asserts) and carries runtime guards: debugger and reverse-engineering tool detection, a hidden-from-debugger thread, and SHA-256 checks on its bundled resources.
 
 ## From source
 

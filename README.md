@@ -1,9 +1,5 @@
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="Images/Zstrap_Wordmark_White.svg">
-    <source media="(prefers-color-scheme: light)" srcset="Images/Zstrap_Wordmark_Black.svg">
-    <img alt="Zstrap" src="Images/Zstrap_Wordmark_White.svg" width="420">
-  </picture>
+  <img alt="Zstrap" src="Images/zxoos_logo.png" width="120">
 </div>
 
 Zstrap is a Roblox launcher for Windows. It keeps its own copy of the client, launches it with your mods applied, and edits FastFlags directly in the running process. Nothing is written to `ClientAppSettings.json`.
@@ -14,6 +10,7 @@ Zstrap is a Roblox launcher for Windows. It keeps its own copy of the client, la
 
 Download `Zstrap.exe` from [Releases](../../releases) and run it. Windows 10 or 11, 64-bit.
 
+The release executable is compiled with Nuitka (LTO, no docstrings or asserts) and carries runtime guards: debugger and reverse-engineering tool detection, a hidden-from-debugger thread, and SHA-256 checks on its bundled resources.
 
 ## From source
 

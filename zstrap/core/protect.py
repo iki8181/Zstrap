@@ -226,7 +226,7 @@ def _debugger_windows():
 
 _RES_DIGESTS = {
     "zxo_prefix_map.json": "a2010f38a9fd70d0f579515304217bbc1b1f0da5ae129229e53f684923175772",
-    "zxoos_logo.ico": "c60b1e774445b89b7c4549d30c0279ef6184b013b35479800901a01e3d09fe5a",
+    "zxoos_logo.ico": "0971acb0380b8293b471c386f29e6d13b74276db7f8373c872746afb28dc2a86",
 }
 
 

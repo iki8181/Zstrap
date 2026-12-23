@@ -87,7 +87,7 @@ class OverlayMini(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
         r = QRectF(0.5, 0.5, self.width() - 1, self.height() - 1)
-        p.setPen(QPen(QColor(229, 72, 77, 150), 1))
+        p.setPen(QPen(QColor(245, 244, 239, 120), 1))
         p.setBrush(QColor(10, 10, 12, 228))
         p.drawRoundedRect(r, 16, 16)
         p.end()
@@ -152,15 +152,15 @@ class RobloxOverlay(QWidget):
         col = QVBoxLayout()
         col.setSpacing(1)
         self.title = QLabel("ZSTRAP")
-        self.title.setStyleSheet("color:#ff3b4d;font-size:10px;font-weight:700;letter-spacing:2px;background:transparent;")
+        self.title.setStyleSheet("color:#f5f4ef;font-size:10px;font-weight:800;letter-spacing:2px;background:transparent;")
         self.state = QLabel("Monitoring Roblox")
-        self.state.setStyleSheet("color:#ffffff;font-size:12px;background:transparent;")
+        self.state.setStyleSheet("color:#e9e8e3;font-size:12px;background:transparent;")
         col.addWidget(self.title)
         col.addWidget(self.state)
         lay.addLayout(col, 1)
         btn_qss = ("QPushButton{background:#121216;border:1px solid #2c2c36;color:#e9e9ee;border-radius:6px;"
                    "padding:6px 10px;font-size:10px;font-weight:700;letter-spacing:1px;}"
-                   "QPushButton:hover{background:#1c1c22;border:1px solid #e11d2e;color:#fff;}"
+                   "QPushButton:hover{background:#f5f4ef;border:1px solid #f5f4ef;color:#0a0a0b;}"
                    "QPushButton:disabled{background:#0e0e11;border:1px solid #1d1d22;color:#4c4c55;}")
         self.b_inj = QPushButton("INJECT")
         self.b_inj.setCursor(Qt.PointingHandCursor)
@@ -170,9 +170,9 @@ class RobloxOverlay(QWidget):
 
         self.b_un = QPushButton("UNINJECT")
         self.b_un.setCursor(Qt.PointingHandCursor)
-        self.b_un.setStyleSheet("QPushButton{background:#2a0a0e;border:1px solid #7a1622;color:#ff8b96;"
+        self.b_un.setStyleSheet("QPushButton{background:#1a1c20;border:1px solid #3a3d44;color:#d6d7da;"
                                 "border-radius:6px;padding:6px 10px;font-size:10px;font-weight:700;letter-spacing:1px;}"
-                                "QPushButton:hover{background:#3d0d13;border:1px solid #e11d2e;color:#fff;}"
+                                "QPushButton:hover{background:#f5f4ef;border:1px solid #f5f4ef;color:#0a0a0b;}"
                                 "QPushButton:disabled{background:#0e0e11;border:1px solid #1d1d22;color:#4c4c55;}")
         self.b_un.clicked.connect(self._uninject)
         lay.addWidget(self.b_un)
@@ -184,7 +184,7 @@ class RobloxOverlay(QWidget):
         self.b_min.setToolTip("Minimize overlay  (Right Ctrl + Shift to bring it back)")
         self.b_min.setStyleSheet(
             "QPushButton{background:transparent;border:none;color:#8d9097;font-size:16px;font-weight:600;padding:0;}"
-            "QPushButton:hover{background:#1f2126;border-radius:6px;color:#ffffff;}")
+            "QPushButton:hover{background:#1f2126;border-radius:6px;color:#e9e8e3;}")
         self.b_min.clicked.connect(self.minimize)
         lay.addWidget(self.b_min)
 
@@ -192,11 +192,11 @@ class RobloxOverlay(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
         r = QRectF(0.5, 0.5, self.width() - 1, self.height() - 1)
-        p.setPen(QPen(QColor(225, 29, 46, 170), 1))
+        p.setPen(QPen(QColor(245, 244, 239, 110), 1))
         p.setBrush(QColor(8, 8, 10, 236))
         p.drawRoundedRect(r, 12, 12)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#e11d2e"))
+        p.setBrush(QColor("#f5f4ef"))
         p.drawRoundedRect(QRectF(1, 16, 3, self.height() - 32), 1.5, 1.5)
         p.end()
 
@@ -205,7 +205,7 @@ class RobloxOverlay(QWidget):
         m.setStyleSheet(
             "QMenu{background:#0a0a0d;border:1px solid #2a2a33;border-radius:10px;padding:6px;}"
             "QMenu::item{padding:8px 22px 8px 16px;border-radius:6px;color:#e9e9ee;}"
-            "QMenu::item:selected{background:#2a0d12;color:#ffffff;}"
+            "QMenu::item:selected{background:#2a2d33;color:#e9e8e3;}"
             "QMenu::separator{height:1px;background:#1e1e26;margin:6px 8px;}"
             "QMenu::indicator{width:12px;height:12px;}")
         a1 = QAction("Auto inject on detect", m)

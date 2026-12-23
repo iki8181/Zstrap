@@ -3,6 +3,8 @@ import hashlib
 import json
 import os
 import sys
+import threading
+import time
 from ctypes import wintypes
 
 _IS_WIN = os.name == "nt"
@@ -26,16 +28,66 @@ def _k32():
     k.IsDebuggerPresent.argtypes = []
     k.CheckRemoteDebuggerPresent.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL)]
     k.CheckRemoteDebuggerPresent.restype = wintypes.BOOL
-    k.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
-    k.GetWindowThreadProcessId.restype = wintypes.DWORD
     return k
 
 
 class _PBI(ctypes.Structure):
     _fields_ = [("ExitStatus", ctypes.c_long), ("PebBaseAddress", ctypes.c_void_p),
                 ("AffinityMask", ctypes.c_void_p), ("BasePriority", ctypes.c_void_p),
-                ("Reserved", ctypes.c_void_p), ("UniqueProcessId", ctypes.c_void_p),
+                ("UniqueProcessId", ctypes.c_void_p),
                 ("InheritedFromUniqueProcessId", ctypes.c_void_p)]
+
+
+_WATCH = {"started": False}
+
+
+def _parent_name():
+    try:
+        ntdll = ctypes.WinDLL("ntdll")
+        k = _k32()
+        ntdll.NtQueryInformationProcess.argtypes = [
+            wintypes.HANDLE, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong)]
+        ntdll.NtQueryInformationProcess.restype = ctypes.c_long
+        pbi = _PBI()
+        ret = ctypes.c_ulong(0)
+        st = ntdll.NtQueryInformationProcess(k.GetCurrentProcess(), 0, ctypes.byref(pbi),
+                                             ctypes.sizeof(pbi), ctypes.byref(ret))
+        if st != 0 or not pbi.InheritedFromUniqueProcessId:
+            return ""
+        ppid = int(pbi.InheritedFromUniqueProcessId)
+        k.OpenProcess.restype = wintypes.HANDLE
+        k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        h = k.OpenProcess(0x1000, False, ppid)
+        if not h:
+            return ""
+        try:
+            buf = ctypes.create_unicode_buffer(1024)
+            size = wintypes.DWORD(1024)
+            k.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+            if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+                return os.path.basename(buf.value or "").lower()
+        finally:
+            k.CloseHandle(h)
+    except Exception:
+        pass
+    return ""
+
+
+def _watch_loop(exit_code):
+    while True:
+        time.sleep(2.5)
+        try:
+            if _debugger_details() or _debugger_windows() or _peb_flags() or _bad_processes():
+                os._exit(exit_code)
+        except Exception:
+            pass
+
+
+def _start_watch(exit_code):
+    if _WATCH["started"]:
+        return
+    _WATCH["started"] = True
+    threading.Thread(target=_watch_loop, args=(exit_code,), daemon=True, name="ZstrapGuard").start()
 
 
 def _harden_thread():
@@ -192,13 +244,15 @@ def _debugger_windows():
         u.IsWindowVisible.restype = wintypes.BOOL
         u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
         u.GetClassNameW.restype = ctypes.c_int
+        u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        u.GetWindowThreadProcessId.restype = wintypes.DWORD
 
         def cb(hwnd, _lp):
             try:
                 if not u.IsWindowVisible(hwnd):
                     return True
                 pid = wintypes.DWORD(0)
-                k.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
                 if pid.value == me:
                     return True
                 buf = ctypes.create_unicode_buffer(256)
@@ -255,6 +309,12 @@ def guard(exit_code=1):
         return
     _harden_thread()
     hits = _debugger_details() + _debugger_windows() + _peb_flags() + _bad_processes()
+    par = _parent_name()
+    if par:
+        for bad in _BAD_PROCS:
+            if par.startswith(bad):
+                hits.append("parent:" + par)
+                break
     if hits:
         try:
             os._exit(exit_code)
@@ -266,6 +326,7 @@ def guard(exit_code=1):
                 os._exit(exit_code)
             except Exception:
                 sys.exit(exit_code)
+        _start_watch(exit_code)
 
 
 def guarded():

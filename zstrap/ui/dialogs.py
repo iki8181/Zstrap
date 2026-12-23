@@ -1,18 +1,16 @@
 
-import sys, os, re, json, time, shutil, zipfile, hashlib, subprocess, threading, traceback
-import base64, ctypes, queue, stat, datetime, struct, math, random
-import urllib.request, urllib.error
-from ctypes import wintypes
-from PySide6.QtCore import (Qt, QObject, Signal, QTimer, QPropertyAnimation, QEasingCurve,
-                            QPoint, QRectF, QSize, QVariantAnimation, QEvent)
-from PySide6.QtGui import (QIcon, QPixmap, QPainter, QColor, QLinearGradient, QRadialGradient,
-                           QFont, QPen, QBrush, QFontMetrics, QPainterPath, QAction)
-from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-                               QListWidget, QListWidgetItem, QStackedWidget, QTableWidget,
-                               QTableWidgetItem, QHeaderView, QAbstractItemView, QLineEdit, QCheckBox,
-                               QComboBox, QSpinBox, QProgressBar, QFileDialog, QMessageBox, QFrame,
-                               QRadioButton, QButtonGroup, QDialog, QScrollArea, QSizePolicy, QSizeGrip,
-                               QGraphicsOpacityEffect, QMenu)
+import threading, traceback
+
+from PySide6.QtCore import (
+    Qt, Signal, QTimer, QRectF,
+)
+from PySide6.QtGui import (
+    QPixmap, QPainter, QColor, QFont, QPen, QLinearGradient, QBrush,
+)
+from PySide6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QProgressBar, QMessageBox,
+    QDialog,
+)
 
 from ..core.config import (
     APP_NAME,
@@ -32,6 +30,34 @@ from ..core.launch import (
     prepare_and_launch,
 )
 
+_PANEL_BG = "#0e0f11"
+_PANEL_BORDER = "#2a2d33"
+_RING_TRACK = "#2a2d33"
+_WHITE = "#f5f4ef"
+_MUTED = "#9a9da5"
+_DIM = "#7d8088"
+_INK = "#08090a"
+
+
+def _brand_pixmap(size):
+    size = int(size)
+    pm = QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing, True)
+    rect = QRectF(0.5, 0.5, size - 1.0, size - 1.0)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(_WHITE))
+    p.drawRoundedRect(rect, size * 0.26, size * 0.26)
+    f = QFont("Segoe UI")
+    f.setPixelSize(max(8, int(round(size * 0.56))))
+    f.setWeight(QFont.Black)
+    p.setFont(f)
+    p.setPen(QColor(_INK))
+    p.drawText(QRectF(0, 0, size, size), Qt.AlignCenter, "Z")
+    p.end()
+    return pm
+
 
 class LaunchRing(QWidget):
 
@@ -39,6 +65,7 @@ class LaunchRing(QWidget):
         super().__init__(parent)
         self.setFixedSize(56, 56)
         self._angle = 0
+        self._logo = _brand_pixmap(26)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(16)
@@ -53,17 +80,16 @@ class LaunchRing(QWidget):
     def paintEvent(self, _e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
-        r = QRectF(4, 4, self.width() - 8, self.height() - 8)
+        r = QRectF(5, 5, self.width() - 10, self.height() - 10)
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(QColor("#24262c"), 3))
+        p.setPen(QPen(QColor(_RING_TRACK), 3))
         p.drawEllipse(r)
-        pen = QPen(QColor("#e5484d"), 3)
+        pen = QPen(QColor(_WHITE), 3)
         pen.setCapStyle(Qt.RoundCap)
         p.setPen(pen)
         p.drawArc(r, int((-self._angle) * 16), int(105 * 16))
-        pm = app_icon().pixmap(30, 30)
-        if not pm.isNull():
-            p.drawPixmap(self.width() // 2 - 15, self.height() // 2 - 15, pm)
+        if not self._logo.isNull():
+            p.drawPixmap(self.width() // 2 - 13, self.height() // 2 - 13, self._logo)
         p.end()
 
 
@@ -84,16 +110,18 @@ class LaunchDialog(QDialog):
         head = QHBoxLayout()
         head.setSpacing(10)
         logo = QLabel()
-        pm = app_icon().pixmap(24, 24)
+        pm = _brand_pixmap(24)
         if not pm.isNull():
             logo.setPixmap(pm)
         logo.setFixedSize(24, 24)
         head.addWidget(logo)
         name = QLabel(APP_NAME)
-        name.setStyleSheet("font-size:15px;font-weight:700;color:#ffffff;letter-spacing:0.3px;")
+        name.setStyleSheet(
+            "font-size:15px;font-weight:700;color:%s;letter-spacing:0.3px;background:transparent;" % _WHITE
+        )
         head.addWidget(name)
         ver = QLabel(self._brand)
-        ver.setStyleSheet("font-size:11px;color:#8a8a94;padding-top:2px;")
+        ver.setStyleSheet("font-size:11px;color:%s;padding-top:2px;background:transparent;" % _DIM)
         head.addWidget(ver)
         head.addStretch(1)
         lay.addLayout(head)
@@ -104,10 +132,10 @@ class LaunchDialog(QDialog):
         col = QVBoxLayout()
         col.setSpacing(4)
         self.title = QLabel("Preparing Roblox")
-        self.title.setStyleSheet("font-size:16px;font-weight:600;color:#f2f3f5;")
+        self.title.setStyleSheet("font-size:16px;font-weight:700;color:%s;background:transparent;" % _WHITE)
         self.detail = QLabel("Checking the installed build, updating if Roblox shipped a new one.")
         self.detail.setWordWrap(True)
-        self.detail.setStyleSheet("font-size:12px;color:#9a9aa5;")
+        self.detail.setStyleSheet("font-size:12px;color:%s;background:transparent;" % _MUTED)
         col.addStretch(1)
         col.addWidget(self.title)
         col.addWidget(self.detail)
@@ -121,8 +149,9 @@ class LaunchDialog(QDialog):
         self.bar.setTextVisible(False)
         self.bar.setFixedHeight(5)
         self.bar.setStyleSheet(
-            "QProgressBar{background:#17171d;border:none;border-radius:2px;}"
-            "QProgressBar::chunk{border-radius:2px;background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #ff3b4d,stop:1 #c9182a);}")
+            "QProgressBar{background:#1a1c21;border:none;border-radius:2px;}"
+            "QProgressBar::chunk{border-radius:2px;background:%s;}" % _WHITE
+        )
         lay.addWidget(self.bar)
 
         self.br = Bridge()
@@ -130,16 +159,22 @@ class LaunchDialog(QDialog):
         self.br.finished.connect(self._done)
         threading.Thread(target=self._run, daemon=True).start()
 
-
     def paintEvent(self, _e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
-        r = QRectF(0.5, 0.5, self.width() - 1, self.height() - 1)
-        p.setPen(QColor("#24262c"))
-        p.setBrush(QColor("#101114"))
-        p.drawRoundedRect(r, 12, 12)
+        rect = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
+        p.setPen(QPen(QColor(_PANEL_BORDER), 1.0))
+        p.setBrush(QColor(_PANEL_BG))
+        p.drawRoundedRect(rect, 16, 16)
+        x0 = rect.left() + 22.0
+        x1 = rect.right() - 22.0
+        grad = QLinearGradient(x0, 0.0, x1, 0.0)
+        grad.setColorAt(0.0, QColor(255, 255, 255, 0))
+        grad.setColorAt(0.5, QColor(255, 255, 255, 26))
+        grad.setColorAt(1.0, QColor(255, 255, 255, 0))
+        p.setPen(QPen(QBrush(grad), 1.0))
+        p.drawLine(x0, rect.top() + 1.0, x1, rect.top() + 1.0)
         p.end()
-
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
@@ -154,7 +189,6 @@ class LaunchDialog(QDialog):
 
     def reject(self):
         return
-
 
     def _run(self):
         try:

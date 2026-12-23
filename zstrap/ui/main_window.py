@@ -7,8 +7,8 @@ from PySide6.QtCore import (Qt, QObject, Signal, QTimer, QPropertyAnimation, QEa
                             QPoint, QRectF, QSize, QVariantAnimation, QEvent)
 from PySide6.QtGui import (QIcon, QPixmap, QPainter, QColor, QLinearGradient, QRadialGradient,
                            QFont, QPen, QBrush, QFontMetrics, QPainterPath, QAction)
-from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-                               QListWidget, QListWidgetItem, QStackedWidget, QTableWidget,
+from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
+                               QPushButton, QListWidget, QListWidgetItem, QStackedWidget, QTableWidget,
                                QTableWidgetItem, QHeaderView, QAbstractItemView, QLineEdit, QCheckBox,
                                QComboBox, QSpinBox, QProgressBar, QFileDialog, QMessageBox, QFrame,
                                QRadioButton, QButtonGroup, QDialog, QScrollArea, QSizePolicy, QSizeGrip,
@@ -35,8 +35,9 @@ from ..core.config import (
 from .theme import (
     AnimatedStack,
     GradientBG,
-    NavDelegate,
+    NavListWidget,
     QSS,
+    SidebarFrame,
     TitleBar,
     Toggle,
     WelcomeOverlay,
@@ -49,6 +50,7 @@ from .widgets import (
     card,
     open_path,
     page_header,
+    stagger_in,
 )
 
 from ..core.system import (
@@ -120,6 +122,41 @@ from ..core.launch import (
 )
 
 
+class _CardGrid(QWidget):
+    """Card grid that drops a column before its cards would clip."""
+
+    def __init__(self, cards, max_cols=2, spacing=14, parent=None):
+        super().__init__(parent)
+        self._cards = list(cards)
+        self._max = max(1, int(max_cols))
+        self._cols = 0
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self._grid = QGridLayout(self)
+        self._grid.setContentsMargins(0, 0, 0, 0)
+        self._grid.setSpacing(spacing)
+        self._apply(self._max)
+
+    def _apply(self, cols):
+        cols = max(1, min(self._max, cols))
+        if cols == self._cols:
+            return
+        self._cols = cols
+        while self._grid.count():
+            self._grid.takeAt(0)
+        for i, c in enumerate(self._cards):
+            self._grid.addWidget(c, i // cols, i % cols)
+        for c in range(self._max):
+            self._grid.setColumnStretch(c, 1 if c < cols else 0)
+
+    def resizeEvent(self, e):
+        w = e.size().width()
+        for n in range(self._max, 0, -1):
+            self._apply(n)
+            if n == 1 or self._grid.minimumSize().width() <= w:
+                break
+        super().resizeEvent(e)
+
+
 class Main(QWidget):
     build_ready = Signal(str)
     dumper_progress = Signal(int, str)
@@ -139,14 +176,14 @@ class Main(QWidget):
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(app_icon())
-        self.resize(980, 660)
-        self.setMinimumSize(860, 560)
+        self.resize(1120, 720)
+        self.setMinimumSize(980, 680)
         self.s = load_settings()
         geo = self.s.get("window_geo")
         if isinstance(geo, list) and len(geo) == 4:
             try:
                 x, y, gw, gh = (int(v) for v in geo)
-                if gw >= 860 and gh >= 560:
+                if gw >= 980 and gh >= 680:
                     self.move(x, y)
                     self.resize(gw, gh)
             except (TypeError, ValueError):
@@ -186,8 +223,8 @@ class Main(QWidget):
 
         self.setWindowOpacity(0.0)
         self._fade = QPropertyAnimation(self, b"windowOpacity", self)
-        self._fade.setDuration(160)
-        self._fade.setEasingCurve(QEasingCurve.OutCubic)
+        self._fade.setDuration(240)
+        self._fade.setEasingCurve(QEasingCurve.OutQuint)
         self._fade.setStartValue(0.0)
         self._fade.setEndValue(1.0)
 
@@ -199,26 +236,50 @@ class Main(QWidget):
 
         self.topbar = TitleBar(self)
         outer.addWidget(self.topbar)
+
         body = QHBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(0)
-        side = QFrame()
-        side.setObjectName("sidebar")
-        side.setFixedWidth(196)
-        sv = QVBoxLayout(side)
-        sv.setContentsMargins(8, 10, 8, 10)
-        sv.setSpacing(6)
 
-        self.nav = QListWidget()
-        self.nav.setObjectName("nav")
-        self.nav.setItemDelegate(NavDelegate(self.nav))
-        self.nav.setIconSize(QSize(16, 16))
-        self.nav.setUniformItemSizes(True)
+        side = SidebarFrame()
+        side.setFixedWidth(236)
+        side.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+        sv = QVBoxLayout(side)
+        sv.setContentsMargins(16, 18, 16, 14)
+        sv.setSpacing(10)
+
+        brand = QHBoxLayout()
+        brand.setContentsMargins(2, 0, 0, 0)
+        brand.setSpacing(10)
+        logo = QLabel()
+        pm = app_icon().pixmap(34, 34)
+        if not pm.isNull():
+            logo.setPixmap(pm)
+        logo.setFixedSize(34, 34)
+        brand.addWidget(logo)
+        bcol = QVBoxLayout()
+        bcol.setContentsMargins(0, 0, 0, 0)
+        bcol.setSpacing(0)
+        bname = QLabel(APP_NAME)
+        bname.setObjectName("brand")
+        bver = QLabel("v" + APP_VER)
+        bver.setObjectName("ver")
+        bcol.addWidget(bname)
+        bcol.addWidget(bver)
+        brand.addLayout(bcol)
+        brand.addStretch(1)
+        sv.addLayout(brand)
+        sv.addSpacing(10)
+
+        cap = QLabel("MENU")
+        cap.setObjectName("menucap")
+        sv.addWidget(cap)
+
+        self.nav = NavListWidget()
         self.stack = AnimatedStack()
+        self.stack.setObjectName("stage")
         for icon_name, (name, meth) in zip(self.ICONS, self.PAGES):
-            it = QListWidgetItem(nav_icon(icon_name), name)
-            it.setSizeHint(QSize(0, 38))
-            self.nav.addItem(it)
+            self.nav.addItem(QListWidgetItem(nav_icon(icon_name), name))
             self.stack.addWidget(QWidget())
         self.nav.currentRowChanged.connect(self._on_nav)
         self.nav.setCurrentRow(1)
@@ -226,16 +287,20 @@ class Main(QWidget):
 
         self.live_lbl = QLabel("")
         self.live_lbl.setWordWrap(True)
-        self.live_lbl.setStyleSheet("color:#7d7d86;font-size:11px;")
+        self.live_lbl.setStyleSheet("color:#d6d7da;font-size:11px;")
         sv.addWidget(self.live_lbl)
 
         body.addWidget(side)
-        body.addWidget(self.stack, 1)
-        outer.addLayout(body, 1)
+
+        right = QVBoxLayout()
+        right.setContentsMargins(0, 0, 0, 0)
+        right.setSpacing(0)
+        right.addWidget(self.stack, 1)
+
         bar = QFrame()
         bar.setObjectName("bottombar")
         bl = QHBoxLayout(bar)
-        bl.setContentsMargins(16, 10, 16, 10)
+        bl.setContentsMargins(20, 10, 14, 10)
         bl.setSpacing(8)
         self.status = QLabel("")
         self.status.setObjectName("sub")
@@ -251,7 +316,10 @@ class Main(QWidget):
         grip = QSizeGrip(bar)
         grip.setFixedSize(14, 14)
         bl.addWidget(grip, 0, Qt.AlignBottom | Qt.AlignRight)
-        outer.addWidget(bar)
+        right.addWidget(bar)
+
+        body.addLayout(right, 1)
+        outer.addLayout(body, 1)
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -449,17 +517,21 @@ class Main(QWidget):
         stage, msg = st.get("stage", "idle"), st.get("message", "")
         if stage == "active":
             self.live_lbl.setText("\u25cf  live offsets: %s" % (st.get("running") or "active"))
-            self.live_lbl.setStyleSheet("color:#e11d2e;font-size:11px;")
+            self.live_lbl.setStyleSheet(self._live_style("#f2f0eb", bold=True))
         elif stage in ("mismatch", "no_offsets", "timeout", "unavailable"):
             self.live_lbl.setText("\u25cf  live offsets off - JSON only")
-            self.live_lbl.setStyleSheet("color:#8a8a92;font-size:11px;")
+            self.live_lbl.setStyleSheet(self._live_style("#d6d7da"))
         elif stage == "waiting":
             self.live_lbl.setText("\u25cf  waiting for Roblox...")
-            self.live_lbl.setStyleSheet("color:#c9a227;font-size:11px;")
+            self.live_lbl.setStyleSheet(self._live_style("#f0d27a"))
         else:
             self.live_lbl.setText("")
+            self.live_lbl.setStyleSheet("")
         if msg:
             self.live_lbl.setToolTip(msg)
+
+    def _live_style(self, color, bold=False):
+        return "color:%s;font-size:11px;%s" % (color, "font-weight:700;" if bold else "")
 
     def _ensure_page(self, i):
         name, meth = self.PAGES[i]
@@ -495,10 +567,13 @@ class Main(QWidget):
         inner = QWidget()
         inner.setObjectName("pageInner")
         lay = QVBoxLayout(inner)
-        lay.setContentsMargins(32, 24, 32, 24)
-        lay.setSpacing(12)
-        lay.addLayout(header)
-        lay.addSpacing(6)
+        lay.setContentsMargins(40, 28, 40, 32)
+        lay.setSpacing(16)
+        if isinstance(header, QWidget):
+            lay.addWidget(header)
+        else:
+            lay.addLayout(header)
+        lay.addSpacing(4)
         sc = QScrollArea()
         sc.setObjectName("pageScroll")
         sc.setWidgetResizable(True)
@@ -507,19 +582,35 @@ class Main(QWidget):
         sc.setWidget(inner)
         return sc, lay
 
+    def _card_grid(self, cards, cols=2, spacing=14):
+        return _CardGrid(cards, max_cols=cols, spacing=spacing)
+
+    def _stagger(self, container, items):
+        # Animation is cosmetic: a helper mismatch must never stop the page from building.
+        try:
+            stagger_in(container, items)
+        except Exception:
+            pass
+
     def _page_mods(self):
-        w, lay = self._scroll_page(page_header("Mods", "Files placed in the Modifications folder are copied over the Roblox client every time you launch. Removing a file restores the original."))
-        open_btn = QPushButton("Open")
-        open_btn.clicked.connect(self.open_mods)
-        lay.addWidget(card("Open Mods Folder", "Keep the same folder layout as the Roblox install (e.g. content/sounds/ouch.ogg).", open_btn))
+        b_open = QPushButton("Open Mods Folder")
+        b_open.setCursor(Qt.PointingHandCursor)
+        b_open.setStyleSheet("QPushButton{background:#e4e2dc;color:#08090a;border:none;border-radius:18px;"
+                             "padding:10px 20px;font-weight:700;}"
+                             "QPushButton:hover{background:#e9e7df;}")
+        b_open.clicked.connect(self.open_mods)
+        w, lay = self._scroll_page(page_header(
+            "Mods",
+            "Files placed in the Modifications folder are copied over the Roblox client every time you launch. Removing a file restores the original.",
+            action=b_open, eyebrow="01 / MODS"))
         self.t_mods = Toggle()
         self.t_mods.setChecked(self.s["apply_mods"])
-        lay.addWidget(card("Apply mods on launch", "Copy everything from the Modifications folder into the client.", self.t_mods))
+        c1 = card("Apply mods on launch", "Copy everything from the Modifications folder into the client.", self.t_mods, number=1)
         self.c_emoji = QComboBox()
         self.emoji_keys = ["default"] + list(EMOJI_PRESETS)
         self.c_emoji.addItems(["Default", "Catmoji", "Windows 11", "Windows 10", "Windows 8.1"])
         self.c_emoji.setCurrentIndex(self.emoji_keys.index(self.s["emoji"]) if self.s["emoji"] in self.emoji_keys else 0)
-        lay.addWidget(card("Emoji font", "Downloaded once from GitHub and verified by checksum.", self.c_emoji))
+        c2 = card("Emoji font", "Downloaded once from GitHub and verified by checksum.", self.c_emoji, number=2)
         fbox = QWidget()
         fl = QHBoxLayout(fbox)
         fl.setContentsMargins(0, 0, 0, 0)
@@ -530,16 +621,22 @@ class Main(QWidget):
         b_fontx.clicked.connect(self.font_remove)
         fl.addWidget(b_font)
         fl.addWidget(b_fontx)
-        lay.addWidget(card("Custom font", "Use any .ttf / .otf as the Roblox UI font.", fbox))
+        c3 = card("Custom font", "Use any .ttf / .otf as the Roblox UI font.", fbox, number=3)
         self.mods_info = QLabel("")
         self.mods_info.setObjectName("sub")
-        lay.addWidget(self.mods_info)
+        self.mods_info.setWordWrap(True)
+        c4 = card("Modifications folder", "Files staged for the next launch.", self.mods_info, number=4)
+        lay.addWidget(self._card_grid([c1, c2, c3, c4]))
         self._refresh_mods()
         lay.addStretch(1)
+        self._stagger(w, [c1, c2, c3, c4])
         return w
 
     def _page_flags(self):
-        w, lay = self._scroll_page(page_header("FastFlags", "FFlags are injected live into the Roblox offsets the moment you add, edit or remove one while the client is running - and on launch through the live injector. No ClientAppSettings.json is written."))
+        w, lay = self._scroll_page(page_header(
+            "FastFlags",
+            "FFlags are injected live into the Roblox offsets the moment you add, edit or remove one while the client is running - and on launch through the live injector. No ClientAppSettings.json is written.",
+            eyebrow="02 / FLAGS"))
         row = QHBoxLayout()
         self.f_search = QLineEdit()
         self.f_search.setPlaceholderText("Search flags...")
@@ -557,6 +654,7 @@ class Main(QWidget):
         self.tbl.verticalHeader().setVisible(False)
         self.tbl.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.tbl.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed)
+        self.tbl.setMinimumHeight(320)
         lay.addWidget(self.tbl, 1)
         add = QHBoxLayout()
         self.f_name = QLineEdit()
@@ -579,14 +677,20 @@ class Main(QWidget):
         return w
 
     def _page_presets(self):
-        w, lay = self._scroll_page(page_header("Presets", "Curated FastFlag packs. Only one preset can run at a time. Turn one on and its flags are merged into live injection and launch. Your own flags on the FastFlags tab override the preset."))
+        w, lay = self._scroll_page(page_header(
+            "Presets",
+            "Curated FastFlag packs. Only one preset can run at a time. Turn one on and its flags are merged into live injection and launch. Your own flags on the FastFlags tab override the preset.",
+            eyebrow="03 / PRESETS"))
         self.preset_toggles = {}
+        p_cards = []
         for p in PRESETS:
             t = Toggle()
             t.setChecked(self.s.get("preset", "") == p["id"])
             t.toggled.connect(lambda on, pid=p["id"]: self._set_preset(pid, on))
             self.preset_toggles[p["id"]] = t
-            lay.addWidget(card(p["name"], p["desc"], t))
+            p_cards.append(card(p["name"], p["desc"], t))
+        if p_cards:
+            lay.addWidget(self._card_grid(p_cards))
         self.p_cap = QLabel("")
         self.p_cap.setObjectName("sub")
         lay.addWidget(self.p_cap)
@@ -601,10 +705,11 @@ class Main(QWidget):
         self.ptbl.verticalHeader().setVisible(False)
         self.ptbl.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.ptbl.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.ptbl.setFixedHeight(300)
+        self.ptbl.setMinimumHeight(280)
         lay.addWidget(self.ptbl)
         lay.addStretch(1)
         self._fill_preset_table()
+        self._stagger(w, p_cards)
         return w
 
     def _shown_preset_id(self):
@@ -657,47 +762,60 @@ class Main(QWidget):
         self._auto_apply()
 
     def _page_graphics(self):
-        w, lay = self._scroll_page(page_header("Appearance", "Graphics presets that are turned into FastFlags on launch (subject to Roblox's flag allow-list). Custom flags on the FastFlags tab override these."))
+        w, lay = self._scroll_page(page_header(
+            "Appearance",
+            "Graphics presets that are turned into FastFlags on launch (subject to Roblox's flag allow-list). Custom flags on the FastFlags tab override these.",
+            eyebrow="04 / APPEARANCE"))
         self.c_tex = QComboBox()
         self.c_tex.addItems(["Default", "Level 3 (Highest)", "Level 2", "Level 1", "Level 0 (Lowest)"])
         tq = self.s["texture_quality"]
         self.c_tex.setCurrentIndex(0 if tq == "default" else 4 - int(tq))
-        lay.addWidget(card("Texture quality", "Override the in-game texture quality level, from 3 down to 0.", self.c_tex))
+        c1 = card("Texture quality", "Override the in-game texture quality level, from 3 down to 0.", self.c_tex, number=1)
         self.sp_fps = QSpinBox()
         self.sp_fps.setRange(0, 1000)
         self.sp_fps.setSpecialValueText("Default")
         self.sp_fps.setValue(int(self.s["fps_limit"]))
-        lay.addWidget(card("FPS limit", "Target frame rate (0 keeps Roblox's default).", self.sp_fps))
+        c2 = card("FPS limit", "Target frame rate (0 keeps Roblox's default).", self.sp_fps, number=2)
         self.c_rend = QComboBox()
         self.c_rend.addItems(["Default", "Direct3D 11", "Vulkan"])
         self.c_rend.setCurrentIndex({"default": 0, "d3d11": 1, "vulkan": 2}.get(self.s["renderer"], 0))
-        lay.addWidget(card("Rendering mode", "Preferred graphics API.", self.c_rend))
+        c3 = card("Rendering mode", "Preferred graphics API.", self.c_rend, number=3)
         self.c_msaa = QComboBox()
         self.c_msaa.addItems(["Default", "1x", "2x", "4x"])
         self.c_msaa.setCurrentIndex({"default": 0, "1": 1, "2": 2, "4": 3}.get(str(self.s["msaa"]), 0))
-        lay.addWidget(card("Anti-aliasing (MSAA)", "Force a multisample count.", self.c_msaa))
+        c4 = card("Anti-aliasing (MSAA)", "Force a multisample count.", self.c_msaa, number=4)
         self.t_dpi = Toggle()
         self.t_dpi.setChecked(self.s["disable_dpi_scale"])
-        lay.addWidget(card("Disable DPI scaling", "Stops Windows display scaling from resizing the Roblox window.", self.t_dpi))
+        c5 = card("Disable DPI scaling", "Stops Windows display scaling from resizing the Roblox window.", self.t_dpi, number=5)
+        cards = [c1, c2, c3, c4, c5]
+        lay.addWidget(self._card_grid(cards))
         lay.addStretch(1)
+        self._stagger(w, cards)
         return w
 
     def _page_integrations(self):
-        w, lay = self._scroll_page(page_header("Integrations", "Activity tracking reads the Roblox log to know which game you are in. It powers Discord Rich Presence and Game History."))
+        w, lay = self._scroll_page(page_header(
+            "Integrations",
+            "Activity tracking reads the Roblox log to know which game you are in. It powers Discord Rich Presence and Game History.",
+            eyebrow="05 / INTEGRATIONS"))
         self.t_act = Toggle()
         self.t_act.setChecked(self.s["enable_activity"])
-        lay.addWidget(card("Enable activity tracking", "Starts a small background process while Roblox is running.", self.t_act))
+        c1 = card("Enable activity tracking", "Starts a small background process while Roblox is running.", self.t_act, number=1)
         self.t_rpc = Toggle()
         self.t_rpc.setChecked(self.s["discord_rpc"])
-        lay.addWidget(card("Discord Rich Presence", "Needs  pip install pypresence  and a Discord Application ID.", self.t_rpc))
+        c2 = card("Discord Rich Presence", "Needs  pip install pypresence  and a Discord Application ID.", self.t_rpc, number=2)
         self.e_cid = QLineEdit(self.s["discord_client_id"])
         self.e_cid.setPlaceholderText("Discord Application ID")
         self.e_cid.setFixedWidth(220)
-        lay.addWidget(card("Application ID", "Create an app at discord.com/developers so the status shows your own name.", self.e_cid))
+        c3 = card("Application ID", "Create an app at discord.com/developers so the status shows your own name.", self.e_cid, number=3)
         self.t_btn = Toggle()
         self.t_btn.setChecked(not self.s["hide_rpc_buttons"])
-        lay.addWidget(card("Show join / game page buttons", "Adds buttons to your presence (off by default).", self.t_btn))
-        lay.addWidget(QLabel("Custom integrations (programs started together with Roblox)"))
+        c4 = card("Show join / game page buttons", "Adds buttons to your presence (off by default).", self.t_btn, number=4)
+        lay.addWidget(self._card_grid([c1, c2, c3, c4]))
+        cap = QLabel("Custom integrations (programs started together with Roblox)")
+        cap.setObjectName("h2")
+        cap.setWordWrap(True)
+        lay.addWidget(cap)
         self.itbl = QTableWidget(0, 3)
         self.itbl.setHorizontalHeaderLabels(["Name", "Program", "Close with Roblox"])
         self.itbl.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
@@ -706,7 +824,7 @@ class Main(QWidget):
         self.itbl.verticalHeader().setVisible(False)
         self.itbl.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.itbl.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.itbl.setFixedHeight(120)
+        self.itbl.setMinimumHeight(160)
         lay.addWidget(self.itbl)
         row = QHBoxLayout()
         b_add = QPushButton("Add program...")
@@ -721,51 +839,64 @@ class Main(QWidget):
         self.integrations = [dict(i) for i in self.s["integrations"] if isinstance(i, dict)]
         self._load_integrations()
         lay.addStretch(1)
+        self._stagger(w, [c1, c2, c3, c4])
         return w
 
     def _page_behaviour(self):
-        w, lay = self._scroll_page(page_header("Behaviour", "How Zstrap starts Roblox."))
+        w, lay = self._scroll_page(page_header(
+            "Behaviour",
+            "How Zstrap starts Roblox.",
+            eyebrow="06 / BEHAVIOUR"))
         self.t_flags = Toggle()
         self.t_flags.setChecked(self.s["apply_flags"])
-        lay.addWidget(card("Manage FastFlags", "Flags are injected straight into the running client's offsets by the live injector - no ClientAppSettings.json, no extra apply step.", self.t_flags))
+        c1 = card("Manage FastFlags", "Flags are injected straight into the running client's offsets by the live injector - no ClientAppSettings.json, no extra apply step.", self.t_flags, number=1)
         self.t_live = Toggle()
         self.t_live.setChecked(self.s.get("live_inject", True))
-        lay.addWidget(card("Live inject FastFlags into Roblox offsets",
-                           "Writes your flags straight into the running client's flag table. Only runs on the exact build the offsets were dumped from, and only into pages that are already writable - a mismatch stays JSON-only instead of crashing the client.",
-                           self.t_live))
+        c2 = card("Live inject FastFlags into Roblox offsets",
+                  "Writes your flags straight into the running client's flag table. Only runs on the exact build the offsets were dumped from, and only into pages that are already writable - a mismatch stays JSON-only instead of crashing the client.",
+                  self.t_live, number=2)
         self.t_ov = Toggle()
         self.t_ov.setChecked(True)
         self.t_ov.toggled.connect(self._ov_toggle)
-        lay.addWidget(card("Show overlay over Roblox",
-                           "A small bar appears on top of the game while Roblox is detected, with Inject and Uninject buttons and the gear menu.",
-                           self.t_ov))
+        c3 = card("Show overlay over Roblox",
+                  "A small bar appears on top of the game while Roblox is detected, with Inject and Uninject buttons and the gear menu.",
+                  self.t_ov, number=3)
         self.t_spoof = Toggle()
         self.t_spoof.setChecked(self.s.get("overlay_spoof", False))
         self.t_spoof.toggled.connect(self._ov_set_spoof)
-        lay.addWidget(card("Overlay spoof mode",
-                           "Hides the overlay from screen shares, recordings and screenshots (WDA_EXCLUDEFROMCAPTURE). You still see it on your own screen. Also in the gear menu.",
-                           self.t_spoof))
+        c4 = card("Overlay spoof mode",
+                  "Hides the overlay from screen shares, recordings and screenshots (WDA_EXCLUDEFROMCAPTURE). You still see it on your own screen. Also in the gear menu.",
+                  self.t_spoof, number=4)
         self.t_close = Toggle()
         self.t_close.setChecked(self.s["close_on_launch"])
-        lay.addWidget(card("Close menu after launching", "", self.t_close))
+        c5 = card("Close menu after launching", "", self.t_close, number=5)
         self.t_def = Toggle()
         self.t_def.setChecked(self.s["default_launcher"])
-        lay.addWidget(card("Use Zstrap as the Roblox launcher", "Links from roblox.com open through Zstrap (this user only, no admin needed). Turn off to restore the previous handler.", self.t_def))
+        c6 = card("Use Zstrap as the Roblox launcher", "Links from roblox.com open through Zstrap (this user only, no admin needed). Turn off to restore the previous handler.", self.t_def, number=6)
+        cards = [c1, c2, c3, c4, c5, c6]
+        lay.addWidget(self._card_grid(cards))
         lay.addStretch(1)
+        self._stagger(w, cards)
         return w
 
     def _page_install(self):
-        w, lay = self._scroll_page(page_header("Installation", "Zstrap downloads and manages its own copy of Roblox, separate from the official install."))
+        w, lay = self._scroll_page(page_header(
+            "Installation",
+            "Zstrap downloads and manages its own copy of Roblox, separate from the official install.",
+            eyebrow="07 / INSTALLATION"))
         self.r_latest = QRadioButton("Always use the latest public version")
         self.r_zstrap = QRadioButton("Zstrap Modified - latest public version, kept updated and modified")
         self.r_custom = QRadioButton("Use a specific version")
         g = QButtonGroup(self)
         for r in (self.r_latest, self.r_zstrap, self.r_custom):
+            r.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+            r.setMinimumWidth(0)
             g.addButton(r)
         mode = self.s.get("version_mode", "latest")
         (self.r_zstrap if mode == "zstrap" else self.r_custom if mode == "custom" else self.r_latest).setChecked(True)
         self.zs_lbl = QLabel(self.zs_build or "Press Refresh to check the latest Roblox release.")
         self.zs_lbl.setObjectName("sub")
+        self.zs_lbl.setWordWrap(True)
         self.zs_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
         b_ref = QPushButton("Refresh")
         b_ref.setFixedWidth(90)
@@ -775,20 +906,28 @@ class Main(QWidget):
         zl.setContentsMargins(0, 0, 0, 0)
         zl.addWidget(self.zs_lbl, 1)
         zl.addWidget(b_ref)
-        lay.addWidget(card("Roblox build",
-                           "When Roblox ships a new version it is downloaded and modified automatically before launch. FastFlag offsets are dumped from the running client, so live injection follows the update.",
-                           zrow))
-        lay.addWidget(self.r_latest)
-        lay.addWidget(self.r_zstrap)
+        c_build = card("Roblox build",
+                       "When Roblox ships a new version it is downloaded and modified automatically before launch. FastFlag offsets are dumped from the running client, so live injection follows the update.",
+                       zrow, number=1)
+        src = QWidget()
+        sl = QVBoxLayout(src)
+        sl.setContentsMargins(0, 0, 0, 0)
+        sl.setSpacing(8)
+        sl.addWidget(self.r_latest)
+        sl.addWidget(self.r_zstrap)
         row = QHBoxLayout()
         row.addWidget(self.r_custom)
         self.e_ver = QLineEdit(self.s["custom_version"])
         self.e_ver.setPlaceholderText("version-xxxxxxxxxxxxxxxx")
         row.addWidget(self.e_ver, 1)
-        lay.addLayout(row)
+        sl.addLayout(row)
+        c_src = card("Update source", "Pick which Roblox build Zstrap installs and runs.", src, number=2)
         self.e_chan = QLineEdit(self.s["channel"])
         self.e_chan.setFixedWidth(180)
-        lay.addWidget(card("Deployment channel", "Leave on production unless you know you need another one. Unknown channels fall back to production.", self.e_chan))
+        c_chan = card("Deployment channel", "Leave on production unless you know you need another one. Unknown channels fall back to production.", self.e_chan, number=3)
+        lay.addWidget(c_build)
+        lay.addWidget(c_src)
+        lay.addWidget(c_chan)
         self.bar = QProgressBar()
         self.bar.setValue(0)
         self.inst_lbl = QLabel("")
@@ -796,12 +935,17 @@ class Main(QWidget):
         b_inst = QPushButton("Download / Update now")
         b_inst.setObjectName("primary")
         b_inst.clicked.connect(self.install_now)
-        lay.addWidget(card("Install location", APP_DIR + "\\Versions"))
-        lay.addWidget(self.inst_lbl)
-        lay.addWidget(self.bar)
-        lay.addWidget(b_inst)
+        install_box = QWidget()
+        il = QVBoxLayout(install_box)
+        il.setContentsMargins(0, 0, 0, 0)
+        il.setSpacing(8)
+        il.addWidget(self.inst_lbl)
+        il.addWidget(self.bar)
+        il.addWidget(b_inst)
+        c_inst = card("Install location", APP_DIR + "\\Versions", install_box, number=4, accent=True)
+        lay.addWidget(c_inst)
         self.vlist = QListWidget()
-        self.vlist.setFixedHeight(110)
+        self.vlist.setMinimumHeight(140)
         lay.addWidget(self.vlist)
         b_rm = QPushButton("Delete selected version")
         b_rm.setObjectName("danger")
@@ -809,10 +953,14 @@ class Main(QWidget):
         lay.addWidget(b_rm)
         self._refresh_versions()
         lay.addStretch(1)
+        self._stagger(w, [c_build, c_src, c_chan, c_inst])
         return w
 
     def _page_history(self):
-        w, lay = self._scroll_page(page_header("Game History", "Games you joined while activity tracking was on."))
+        w, lay = self._scroll_page(page_header(
+            "Game History",
+            "Games you joined while activity tracking was on.",
+            eyebrow="08 / HISTORY"))
         self.htbl = QTableWidget(0, 4)
         self.htbl.setHorizontalHeaderLabels(["Game", "Creator", "Joined", "Time played"])
         self.htbl.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
@@ -822,6 +970,7 @@ class Main(QWidget):
         self.htbl.verticalHeader().setVisible(False)
         self.htbl.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.htbl.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.htbl.setMinimumHeight(360)
         lay.addWidget(self.htbl, 1)
         row = QHBoxLayout()
         b_ref = QPushButton("Refresh")
@@ -836,12 +985,17 @@ class Main(QWidget):
         return w
 
     def _page_dumper(self):
-        w, lay = self._scroll_page(page_header("Dumper", "Reads the FastFlag table from the running Roblox client and saves offsets for that exact build. Also runs on its own when the client updates."))
+        w, lay = self._scroll_page(page_header(
+            "Dumper",
+            "Reads the FastFlag table from the running Roblox client and saves offsets for that exact build. Also runs on its own when the client updates.",
+            eyebrow="09 / DUMPER"))
 
         self.d_client = QLabel("No Roblox process detected")
-        self.d_client.setStyleSheet("font-size:15px;font-weight:700;color:#ffffff;")
+        self.d_client.setStyleSheet("font-size:15px;font-weight:700;color:#e9e8e3;")
+        self.d_client.setWordWrap(True)
         self.d_build = QLabel("")
         self.d_build.setObjectName("sub")
+        self.d_build.setWordWrap(True)
         self.d_build.setTextInteractionFlags(Qt.TextSelectableByMouse)
         b_det = QPushButton("Detect")
         b_det.clicked.connect(self._refresh_dump_info)
@@ -855,19 +1009,22 @@ class Main(QWidget):
         row.addWidget(b_det)
         box = QWidget()
         box.setLayout(row)
-        lay.addWidget(card("Running client", "RobloxPlayerBeta.exe", box))
+        c_client = card("Running client", "RobloxPlayerBeta.exe", box, number=1)
 
         self.d_off = QLabel("")
-        self.d_off.setStyleSheet("font-size:15px;font-weight:700;color:#ffffff;")
+        self.d_off.setStyleSheet("font-size:15px;font-weight:700;color:#e9e8e3;")
+        self.d_off.setWordWrap(True)
         self.d_off_sub = QLabel("")
         self.d_off_sub.setObjectName("sub")
+        self.d_off_sub.setWordWrap(True)
         col2 = QVBoxLayout()
         col2.setSpacing(3)
         col2.addWidget(self.d_off)
         col2.addWidget(self.d_off_sub)
         box2 = QWidget()
         box2.setLayout(col2)
-        lay.addWidget(card("Offsets on disk", "Live injection uses these. A dump replaces them for the current build.", box2))
+        c_off = card("Offsets on disk", "Live injection uses these. A dump replaces them for the current build.", box2, number=2)
+        lay.addWidget(self._card_grid([c_client, c_off]))
 
         self.d_btn = QPushButton("  Dump Offsets")
         self.d_btn.setObjectName("primary")
@@ -891,11 +1048,14 @@ class Main(QWidget):
         act.addWidget(self.d_status)
         box3 = QWidget()
         box3.setLayout(act)
-        lay.addWidget(card("Dump", "Start Roblox, wait until it is on the main menu, then dump.", box3))
+        c_dump = card("Dump", "Start Roblox, wait until it is on the main menu, then dump.", box3, number=3, accent=True)
+        lay.addWidget(c_dump)
 
-        lay.addWidget(card("Where it is saved", "Documents\\Zstraps\\offsets.hpp. Zstrap reads that same file back on load, and when Roblox updates the injector dumps the running build automatically and rewrites it to match."))
+        c_save = card("Where it is saved", "Documents\\Zstraps\\offsets.hpp. Zstrap reads that same file back on load, and when Roblox updates the injector dumps the running build automatically and rewrites it to match.", number=4)
+        lay.addWidget(c_save)
         lay.addStretch(1)
         self._refresh_dump_info()
+        self._stagger(w, [c_client, c_off, c_dump, c_save])
         return w
 
     def _refresh_dump_info(self):
@@ -985,7 +1145,10 @@ class Main(QWidget):
         webbrowser.open(self.DISCORD_URL)
 
     def _page_about(self):
-        w, lay = self._scroll_page(page_header("About", "%s %s" % (APP_NAME, APP_VER)))
+        w, lay = self._scroll_page(page_header(
+            "About",
+            "%s %s" % (APP_NAME, APP_VER),
+            eyebrow="10 / ABOUT"))
         hold = QWidget()
         hl = QVBoxLayout(hold)
         hl.setContentsMargins(0, 40, 0, 0)
@@ -998,7 +1161,7 @@ class Main(QWidget):
         hl.addWidget(ic)
         t = QLabel("Join the Zstrap Discord")
         t.setAlignment(Qt.AlignCenter)
-        t.setStyleSheet("font-size:24px;font-weight:700;color:#ffffff;")
+        t.setStyleSheet("font-size:24px;font-weight:700;color:#e9e8e3;")
         hl.addWidget(t)
         d = QLabel("Updates, release notes, help and everything else.")
         d.setAlignment(Qt.AlignCenter)

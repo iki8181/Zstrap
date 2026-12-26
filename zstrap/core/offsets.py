@@ -167,7 +167,10 @@ class OffsetsStore:
         if not structs.get("Pointer"):
             return False
         self.flags, self.structs = flags, structs
-        self.build = data.get("build")
+        build = data.get("build")
+        if not build or not VER_RE.match(str(build)):
+            return False
+        self.build = build
         self.source = data.get("source") or "cache"
         return True
 
@@ -183,6 +186,8 @@ def _load_local_offsets():
                 with open(path, "rb") as fh:
                     body = fh.read()
                 flags, structs, build = parse_offsets_hpp(body)
+                if not build or not VER_RE.match(str(build)):
+                    continue
                 st = OffsetsStore()
                 st.flags, st.structs, st.build, st.source = flags, structs, build, "local"
                 if st.valid():
@@ -222,7 +227,8 @@ def publish_offsets(st):
         _SYNC_STATE.update({"build": st.build or "", "at": time.time(), "ok": True})
 
 
-def sync_offsets(pid=None, progress=None, min_interval=45.0, retry_interval=3.0):
+def sync_offsets(pid=None, progress=None, min_interval=45.0, retry_interval=3.0,
+                 force=False, deadline=45.0):
     st = get_offsets(allow_network=False)
     if not pid:
         return st
@@ -231,22 +237,25 @@ def sync_offsets(pid=None, progress=None, min_interval=45.0, retry_interval=3.0)
         build = running_build_string(pid)
     except Exception:
         return st
-    if not build or build == "unknown":
+    if not build or not VER_RE.match(build):
         return st
-    if st is not None and st.valid() and st.build == build:
+    if not force and st is not None and st.valid() and st.build == build:
         return st
     with _SYNC_LOCK:
         gap = time.time() - _SYNC_STATE["at"]
         if _SYNC_STATE["build"] == build:
-            if _SYNC_STATE["ok"] and gap < min_interval:
-                return st
-            if not _SYNC_STATE["ok"] and gap < retry_interval:
+            if not force:
+                if _SYNC_STATE["ok"] and gap < min_interval:
+                    return st
+                if not _SYNC_STATE["ok"] and gap < retry_interval:
+                    return st
+            elif gap < retry_interval:
                 return st
     if not _DUMP_LOCK.acquire(timeout=25.0):
         return get_offsets(allow_network=False) or st
     try:
         cur = get_offsets(allow_network=False)
-        if cur is not None and cur.valid() and cur.build == build:
+        if not force and cur is not None and cur.valid() and cur.build == build:
             return cur
         with _SYNC_LOCK:
             _SYNC_STATE.update({"build": build, "at": time.time(), "ok": False})
@@ -255,7 +264,8 @@ def sync_offsets(pid=None, progress=None, min_interval=45.0, retry_interval=3.0)
             from .dumper import dump_offsets
             from .flags import load_prefix_map
             fresh = dump_offsets(pid, old_store=cur or st, progress=progress,
-                                 prefix_map=load_prefix_map(allow_network=False))
+                                 prefix_map=load_prefix_map(allow_network=False),
+                                 deadline=deadline)
         except Exception as e:
             log("offsets sync failed: %s" % e)
         if fresh is not None and fresh.valid() and fresh.build == build:

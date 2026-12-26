@@ -170,10 +170,19 @@ def inject_flags_once(pid, flags, store=None, prefix_map=None, fetch_offsets=Tru
         return out
     base, msize = mem.base, mem.size
     if not _layout_sane(mem, store, base, prefix_map):
-        mem.close()
-        out.update(status="mismatch",
-                   message="Offsets layout does not match the running client - live injection skipped, JSON only.")
-        return out
+        forced = None
+        try:
+            forced = sync_offsets(pid, force=True)
+        except Exception:
+            forced = None
+        if forced is not None and forced.valid() and forced.build == running:
+            store = forced
+            out["offsets"] = store.build or ""
+        if not _layout_sane(mem, store, base, prefix_map):
+            mem.close()
+            out.update(status="mismatch",
+                       message="Offsets layout does not match the running client - live injection skipped, JSON only.")
+            return out
     time.sleep(random.uniform(0.01, 0.12))
     written = same = json_only = failed = missing = 0
     notes = []
@@ -306,6 +315,7 @@ def _live_inject_worker(gen, pid, flags, repeat=True):
             store = get_offsets(force_refresh=False, allow_network=False)
         res = inject_flags_once(pid, flags, store=store, prefix_map=pm, fetch_offsets=False)
         st = res.get("status")
+        store = None
         if st == "ok":
             break
         if st in ("mismatch", "no_offsets"):
@@ -347,7 +357,7 @@ def _live_inject_worker(gen, pid, flags, repeat=True):
         time.sleep(random.uniform(0.0, 0.8))
         if not current() or not pid_alive(pid):
             break
-        res2 = inject_flags_once(pid, flags, store=store, prefix_map=pm, fetch_offsets=False)
+        res2 = inject_flags_once(pid, flags, store=None, prefix_map=pm, fetch_offsets=False)
         st2 = res2.get("status")
         if st2 == "ok":
             managed = (res2.get("written", 0) or 0) + (res2.get("same", 0) or 0)

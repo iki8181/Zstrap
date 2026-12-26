@@ -5,7 +5,7 @@ import struct
 import time
 from ctypes import wintypes
 
-from .config import log
+from .config import log, VER_RE
 from .flags import (
     FLAG_PREFIX_TYPE,
     MIN_VALID_FLAGS,
@@ -422,6 +422,10 @@ def dump_offsets(pid, old_store=None, prefix_map=None, deadline=150.0, progress=
         if not reader.ok():
             log("dump: cannot open client %s (handle=%s base=0x%x)" % (pid, bool(reader.h), reader.base))
             return None
+        build = running_build_string(pid)
+        if not build or not VER_RE.match(build):
+            log("dump: cannot resolve Roblox build for PID %s" % pid)
+            return None
         if progress:
             progress(20, "Scanning client memory...")
         found = _find_map(reader, known, deadline_at, progress, old_store)
@@ -439,7 +443,7 @@ def dump_offsets(pid, old_store=None, prefix_map=None, deadline=150.0, progress=
         st.flags = {k: {"rva": v[0], "full_name": v[1], "type": v[2]} for k, v in flags.items()}
         st.structs = {"Pointer": slot_rva if slot_rva and slot_rva > 0 else 1,
                       "ToFlag": layout[0], "ToValue": layout[1]}
-        st.build = running_build_string(pid)
+        st.build = build
         st.source = "live dump"
         if not st.valid():
             return None

@@ -120,7 +120,6 @@ QToolTip { background: #17191c; color: #f0f1f3; border: 1px solid #3a3d44; paddi
 
 
 def _brand_badge(pm_size, radius_ratio=0.3):
-    """Black rounded badge with a white Z — the house mark."""
     pm = QPixmap(pm_size, pm_size)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
@@ -362,7 +361,6 @@ class NavListWidget(QListWidget):
 
 
 class SidebarFrame(QFrame):
-    """Gradient panel: server grey fading to black, with strong diagonal hatch."""
 
     def __init__(self, parent=None):
         super().__init__(parent)

@@ -123,7 +123,6 @@ from ..core.launch import (
 
 
 class _CardGrid(QWidget):
-    """Card grid that drops a column before its cards would clip."""
 
     def __init__(self, cards, max_cols=2, spacing=14, parent=None):
         super().__init__(parent)
@@ -586,7 +585,6 @@ class Main(QWidget):
         return _CardGrid(cards, max_cols=cols, spacing=spacing)
 
     def _stagger(self, container, items):
-        # Animation is cosmetic: a helper mismatch must never stop the page from building.
         try:
             stagger_in(container, items)
         except Exception:

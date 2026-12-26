@@ -14,9 +14,6 @@ from PySide6.QtWidgets import (
     QSpinBox, QDoubleSpinBox, QToolButton,
 )
 
-# Controls that sit beside the title on the header row; everything else
-# (radio groups, line edits, button rows, labels, containers) takes a
-# full-width row below the title/desc so nothing clips in narrow grids.
 _COMPACT_TYPES = (QCheckBox, QComboBox, QSpinBox, QDoubleSpinBox)
 _SELF_SIZED_TYPES = (QPushButton, QToolButton)
 
@@ -143,13 +140,6 @@ class AnimatedCard(QFrame):
 
 
 def card(title, desc="", widget=None, number=None, accent=False, wide=False):
-    """Build an AnimatedCard with a vertical body.
-
-    The title/desc column always sits top-left and stretches. A compact
-    control (checkbox/toggle, combo, spin box) shares the header row on the
-    right; any other widget takes its own full-width row below the text.
-    `wide=True` forces the below-row even for compact controls.
-    """
     f = AnimatedCard(number=number, accent=accent)
     f.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
     f.setMinimumWidth(0)

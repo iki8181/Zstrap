@@ -8,6 +8,10 @@ from .flags import (
     MIN_MODULE_SIZE,
 )
 
+from .config import (
+    VER_RE,
+)
+
 
 
 _IS_WIN = os.name == "nt"
@@ -106,7 +110,10 @@ def running_build_string(pid):
     p = _proc_image_path(pid)
     if not p:
         return "unknown"
-    return os.path.basename(os.path.dirname(p)) or "unknown"
+    name = os.path.basename(os.path.dirname(p)) or ""
+    if not VER_RE.match(name):
+        return "unknown"
+    return name
 
 
 def _module_info(pid, name="RobloxPlayerBeta.exe"):

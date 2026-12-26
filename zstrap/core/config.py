@@ -5,7 +5,7 @@ import urllib.request, urllib.error
 from ctypes import wintypes
 
 APP_NAME = "Zstrap"
-APP_VER = "2.5"
+APP_VER = "3.0"
 LOCALAPPDATA = os.environ.get("LOCALAPPDATA", os.path.expanduser("~"))
 APP_DIR = os.path.join(LOCALAPPDATA, "ZXOStrap")
 VERSIONS_DIR = os.path.join(APP_DIR, "Versions")
@@ -87,7 +87,7 @@ ZSTRAP_FALLBACK_BUILD = "version-43c2aca1168645f1"
 DEFAULT_CHANNEL = "production"
 VER_RE = re.compile(r"^version-[0-9a-f]{16}$")
 CHANNEL_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
-UA = {"User-Agent": "Zstrap/2.5"}
+UA = {"User-Agent": "Zstrap/3.0"}
 VERSION_STUDIO_HASH = "version-012732894899482c"
 
 

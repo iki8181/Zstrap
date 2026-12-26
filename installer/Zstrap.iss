@@ -1,5 +1,5 @@
 #define MyAppName "Zstrap"
-#define MyAppVersion "2.5"
+#define MyAppVersion "3.0"
 #define MyAppPublisher "Zstrap"
 #define MyAppExeName "Zstrap.exe"
 
@@ -20,7 +20,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=..\build_installer
-OutputBaseFilename=Zstrap-Setup-2.5
+OutputBaseFilename=Zstrap-Setup-3.0
 SetupIconFile=..\zstrap\Resources\zxoos_logo.ico
 UninstallDisplayIcon={app}\Zstrap.exe
 UninstallDisplayName=Zstrap
@@ -36,7 +36,7 @@ LZMAUseSeparateProcess=yes
 CloseApplications=yes
 RestartApplications=no
 SetupLogging=yes
-VersionInfoVersion=2.5.0.0
+VersionInfoVersion=3.0.0.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=Zstrap Setup
 VersionInfoProductName={#MyAppName}

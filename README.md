@@ -8,7 +8,7 @@ Zstrap is a Roblox launcher for Windows. It keeps its own copy of the client, la
 
 ## Install
 
-Download `Zstrap-Setup-2.5.exe` from [Releases](../../releases) and run it. It installs per user to `%LOCALAPPDATA%\Programs\Zstrap`, adds Start menu and desktop shortcuts, and registers an uninstaller. Windows 10 or 11, 64-bit.
+Download `Zstrap-Setup-3.0.exe` from [Releases](../../releases) and run it. It installs per user to `%LOCALAPPDATA%\Programs\Zstrap`, adds Start menu and desktop shortcuts, and registers an uninstaller. Windows 10 or 11, 64-bit.
 
 `Zstrap.exe` is also published as a portable single file if you prefer not to install.
 

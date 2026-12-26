@@ -246,9 +246,48 @@ def find_roblox_pids():
     return out
 
 
+def _proc_start_time(pid):
+    if not (_IS_WIN and _k32):
+        return 0
+    h = _k32.OpenProcess(0x1000, False, int(pid))
+    if not h:
+        return 0
+    try:
+        _k32.GetProcessTimes.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p,
+                                         ctypes.c_void_p, ctypes.c_void_p]
+        _k32.GetProcessTimes.restype = wintypes.BOOL
+        c = wintypes.FILETIME()
+        e = wintypes.FILETIME()
+        k = wintypes.FILETIME()
+        u = wintypes.FILETIME()
+        if _k32.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(k), ctypes.byref(u)):
+            return (int(c.dwHighDateTime) << 32) | int(c.dwLowDateTime)
+        return 0
+    except Exception:
+        return 0
+    finally:
+        _k32.CloseHandle(h)
+
+
 def find_roblox_pid():
     pids = find_roblox_pids()
-    return pids[0] if pids else 0
+    if not pids:
+        return 0
+    if len(pids) == 1:
+        return pids[0]
+    best = 0
+    best_area = 0
+    for p in pids:
+        rc = roblox_window_rect(p)
+        if not rc:
+            continue
+        area = (rc[2] - rc[0]) * (rc[3] - rc[1])
+        if area > best_area:
+            best_area = area
+            best = p
+    if best:
+        return best
+    return max(pids, key=lambda p: _proc_start_time(p))
 
 
 
